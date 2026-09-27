@@ -23,6 +23,7 @@ use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::materials::MaterialCategoryId;
 use crate::endpoints::skins::SkinId;
 use crate::endpoints::worlds::WorldId;
+use crate::endpoints::wvw::WvwTeamId;
 
 // ── Account singleton ─────────────────────────────────────────────────────────
 
@@ -68,8 +69,7 @@ pub struct Account {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountWvw {
     #[serde(default)]
-    // TODO: a WvW team id type once the /v2/wvw endpoints are modelled.
-    pub team_id: Option<u32>,
+    pub team_id: Option<WvwTeamId>,
     /// Requires the `progression` scope.
     #[serde(default)]
     pub rank: Option<u32>,
