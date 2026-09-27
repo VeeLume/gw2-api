@@ -111,10 +111,16 @@ pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> 
     let impl_paths: HashSet<&str> = implemented.iter().map(|e| e.path).collect();
     let manifest_paths: HashSet<&str> = manifest.routes.iter().map(|r| registry_path(&r.path)).collect();
 
+    // A route `x/:id` is the resource `x` itself and needs an exact match; only
+    // parent routes (e.g. `commerce/transactions`) are covered by their children.
+    let covers = |p: &str, route: &Route| {
+        let path = registry_path(&route.path);
+        if path.len() != route.path.len() { p == path } else { matches(p, path) }
+    };
     let mut missing: Vec<Route> = manifest
         .routes
         .iter()
-        .filter(|r| !impl_paths.iter().any(|p| matches(p, registry_path(&r.path))))
+        .filter(|r| !impl_paths.iter().any(|p| covers(p, r)))
         .cloned()
         .collect();
     missing.sort_by(|a, b| a.path.cmp(&b.path));
