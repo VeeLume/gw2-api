@@ -1,15 +1,24 @@
-//! `/v2/itemstats` endpoint — itemstat IDs and stub type.
+//! `/v2/itemstats` endpoint — stat combinations (e.g. "Berserker's").
 
 use gw2_api_macros::gw2_endpoint;
 use serde::{Deserialize, Serialize};
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+use crate::endpoints::items::AttributeType;
 
-/// A GW2 itemstat (attribute set, e.g. "Berserker's").
+/// A stat combination.
 #[gw2_endpoint(path = "itemstats", id_type = u32, paged)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-// TODO: stub. Missing `attributes: [{ attribute, multiplier, value }]`.
 pub struct ItemStat {
     pub id: ItemStatId,
     pub name: String,
+    pub attributes: Vec<ItemStatAttribute>,
+}
+
+/// One attribute of a stat combination. The bonus on an item is
+/// `value + multiplier * attribute_adjustment` of the item.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemStatAttribute {
+    pub attribute: AttributeType,
+    pub multiplier: f64,
+    pub value: u32,
 }
