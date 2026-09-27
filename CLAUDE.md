@@ -86,6 +86,13 @@ Endpoint handle names come from the last path segment and are per module, so `mo
 
 `cargo run -p gw2-api-cli -- list`
 
+Every active route in `/v2.json` is modelled (2026-09-27) except these, which are dead:
+- `characters/:id/skills`, `characters/:id/specializations`: 404 since schema 2019-12-19 (build tabs replaced them).
+- `wvw/matches/stats/:id/guilds/:guild_id`: 404.
+- `wvw/matches/stats/:id/teams/:team/top/{kdr,kills}`: always `[]`, element shape undocumented.
+
+Not a route but documented: the continent floor tree (`continents/:id/floors/…`), a TODO in `continents.rs`.
+
 ## Conventions
 
 - **No missing fields.** A model covers every field the API sends and the wiki documents.
