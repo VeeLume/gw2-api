@@ -307,3 +307,22 @@ async fn exchange_results_name_what_they_count() {
     let bought = client.commerce().exchange().coins(1_000_000).await.unwrap();
     assert_eq!(bought.gems, 261);
 }
+
+#[tokio::test]
+async fn id_list_collections_return_typed_ids() {
+    let server = MockServer::start().await;
+    Mock::given(path("/v2/account/dyes"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([3, 4, 6])))
+        .mount(&server)
+        .await;
+    Mock::given(path("/v2/account/mounts/types"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!(["raptor", "griffon"])))
+        .mount(&server)
+        .await;
+
+    let client = authed(&server);
+    let dyes: Vec<gw2_api::endpoints::colors::ColorId> = client.account().dyes().get().await.unwrap();
+    assert_eq!(dyes.iter().map(|d| d.0).collect::<Vec<_>>(), [3, 4, 6]);
+    let mounts = client.account().mounts().types().get().await.unwrap();
+    assert_eq!(mounts[1].0, "griffon");
+}
