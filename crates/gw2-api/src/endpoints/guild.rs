@@ -13,6 +13,7 @@ use crate::coin::Coin;
 use crate::endpoints::colors::ColorId;
 use crate::endpoints::emblem::{EmblemBackgroundId, EmblemForegroundId};
 use crate::endpoints::items::ItemId;
+use crate::endpoints::maps::MapId;
 use crate::endpoints::pvp::{PvpGameId, PvpGameResult, PvpRatingType, PvpScores, PvpSeasonId, PvpTeam, PvpWinLoss};
 use crate::endpoints::recipes::RecipeId;
 use crate::error::Gw2ApiError;
@@ -350,8 +351,7 @@ pub enum GuildTeamRole {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuildTeamGame {
     pub id: PvpGameId,
-    // TODO: MapId once /v2/maps is modelled.
-    pub map_id: u32,
+    pub map_id: MapId,
     pub started: DateTime<Utc>,
     pub ended: DateTime<Utc>,
     pub result: PvpGameResult,

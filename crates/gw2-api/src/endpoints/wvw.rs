@@ -7,6 +7,7 @@ use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
 use crate::endpoints::guild::{GuildId, GuildUpgradeId};
+use crate::endpoints::maps::MapId;
 use crate::error::Gw2ApiError;
 
 /// A World vs. World team id (e.g. `11001`), as in `/v2/wvw/matches`.
@@ -127,8 +128,7 @@ pub struct WvwMapScore {
 /// One map of a match.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WvwMatchMap {
-    // TODO: MapId once /v2/maps is modelled.
-    pub id: u32,
+    pub id: MapId,
     #[serde(rename = "type")]
     pub map_type: WvwMapType,
     pub scores: TeamValues<u32>,
@@ -233,8 +233,7 @@ pub struct WvwMatchScores {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WvwMapScores {
-    // TODO: MapId once /v2/maps is modelled.
-    pub id: u32,
+    pub id: MapId,
     #[serde(rename = "type")]
     pub map_type: WvwMapType,
     pub scores: TeamValues<u32>,
@@ -252,8 +251,7 @@ pub struct WvwMatchStats {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WvwMapStats {
-    // TODO: MapId once /v2/maps is modelled.
-    pub id: u32,
+    pub id: MapId,
     #[serde(rename = "type")]
     pub map_type: WvwMapType,
     pub deaths: TeamValues<u32>,
@@ -273,8 +271,7 @@ pub struct WvwObjective {
     #[serde(rename = "type")]
     pub objective_type: WvwObjectiveType,
     pub map_type: WvwMapType,
-    // TODO: MapId once /v2/maps is modelled.
-    pub map_id: u32,
+    pub map_id: MapId,
     /// The objective's upgrade path.
     #[serde(default)]
     pub upgrade_id: Option<WvwUpgradeId>,

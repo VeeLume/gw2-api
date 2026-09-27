@@ -10,6 +10,7 @@ use crate::common::Profession;
 use crate::endpoints::finishers::FinisherId;
 use crate::endpoints::guild::GuildId;
 use crate::endpoints::items::{AttributeType, ItemId};
+use crate::endpoints::maps::MapId;
 use crate::error::Gw2ApiError;
 
 /// Handle for `/v2/pvp/*`. Access via `client.pvp()`.
@@ -342,8 +343,7 @@ pub struct PvpStandingProgress {
 pub struct PvpGame {
     /// A GUID.
     pub id: PvpGameId,
-    // TODO: MapId once /v2/maps is modelled.
-    pub map_id: u32,
+    pub map_id: MapId,
     pub started: DateTime<Utc>,
     pub ended: DateTime<Utc>,
     pub result: PvpGameResult,
