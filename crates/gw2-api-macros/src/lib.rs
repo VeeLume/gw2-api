@@ -1855,6 +1855,10 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
 
     let name = &input.ident;
 
+    // Tags follow serde: `#[serde(rename = "…")]` on a variant, or
+    // `#[serde(rename_all = "snake_case")]` on the enum; otherwise the variant name.
+    let snake_case_tags = serde_str_attr(&input.attrs, "rename_all")?.as_deref() == Some("snake_case");
+
     let mut arms = Vec::new();
     // What to return when `"type"` is missing.
     let mut missing_type = quote! {
@@ -1870,7 +1874,11 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
             missing_type = quote! { return ::std::result::Result::Ok(#name::#vname) };
             continue;
         }
-        let tag = vname.to_string();
+        let tag = match serde_str_attr(&variant.attrs, "rename")? {
+            Some(renamed) => renamed,
+            None if snake_case_tags => to_snake_case(&vname.to_string()),
+            None => vname.to_string(),
+        };
 
         let arm = match &variant.fields {
             syn::Fields::Unnamed(fields) => {
@@ -1955,6 +1963,39 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
     })
+}
+
+/// The string value of `#[serde(<key> = "…")]` among `attrs`, if present.
+fn serde_str_attr(attrs: &[syn::Attribute], key: &str) -> syn::Result<Option<String>> {
+    let mut found = None;
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident(key) {
+                found = Some(meta.value()?.parse::<LitStr>()?.value());
+            } else if meta.input.peek(Token![=]) {
+                // Skip other `key = value` entries (e.g. `tag = "type"`).
+                meta.value()?.parse::<syn::Expr>()?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(found)
+}
+
+/// `InviteDeclined` → `invite_declined`.
+fn to_snake_case(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 // ── #[gw2_enum] ──────────────────────────────────────────────────────────────
