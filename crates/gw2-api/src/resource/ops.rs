@@ -161,7 +161,7 @@ impl<S: AuthState> Gw2Client<S> {
     /// Fetch multiple resources by IDs.
     ///
     /// Duplicate IDs are requested once; cached IDs are not requested at all; the
-    /// rest go out as `?ids=` in chunks of 200. The result follows the order of
+    /// rest go out as `?ids=` in batches of at most 200 ids and 1,500 characters. The result follows the order of
     /// `ids` (duplicates included). IDs the API does not return are left out.
     ///
     /// Known API bugs are corrected automatically via [`Patchable::patch`].
@@ -169,8 +169,6 @@ impl<S: AuthState> Gw2Client<S> {
         &self,
         ids: impl IntoIterator<Item = R::Id>,
     ) -> Result<Vec<R>, Gw2ApiError> {
-        const CHUNK_SIZE: usize = 200;
-
         let ids: Vec<R::Id> = ids.into_iter().collect();
         let cacheable = !R::AUTH && self.inner.cache.is_enabled();
 
@@ -189,7 +187,7 @@ impl<S: AuthState> Gw2Client<S> {
             misses.push(id.clone());
         }
 
-        for chunk in misses.chunks(CHUNK_SIZE) {
+        for chunk in super::id_batches(&misses) {
             let mut fetched: Vec<R> = self
                 .request(format!("/{}", R::PATH))
                 .ids(chunk.iter())

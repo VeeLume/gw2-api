@@ -111,7 +111,7 @@ async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape) ->
         }
         Shape::Bulk => {
             let ids: Vec<String> = as_array(client.get_raw(path, &[]).await?)?.iter().map(id_string).collect();
-            let batches: Vec<Result<Value, Gw2ApiError>> = stream::iter(ids.chunks(CHUNK))
+            let batches: Vec<Result<Value, Gw2ApiError>> = stream::iter(gw2_api::resource::id_batches(&ids))
                 .map(|chunk| async move { client.get_raw(path, &[("ids", chunk.join(","))]).await })
                 .buffer_unordered(IN_FLIGHT)
                 .collect()

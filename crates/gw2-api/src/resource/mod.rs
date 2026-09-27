@@ -20,6 +20,36 @@ use serde::de::DeserializeOwned;
 
 pub use ops::PageOptions;
 
+/// Most ids per `?ids=` request, as documented by the API.
+pub const MAX_IDS_PER_REQUEST: usize = 200;
+
+/// Longest `ids` value per request, URL-encoded. The API's server rejects query
+/// strings over about 2,048 characters with a 404 page; 200 long string ids
+/// (e.g. `/v2/files`) exceed that. Leaves room for `lang`, `v` and the path.
+pub const MAX_IDS_QUERY_LEN: usize = 1_500;
+
+/// Split ids into `?ids=` batches that respect both the count and the length limit.
+pub fn id_batches<T: fmt::Display>(ids: &[T]) -> Vec<&[T]> {
+    let mut batches = Vec::new();
+    let mut start = 0;
+    let mut len = 0;
+    for (i, id) in ids.iter().enumerate() {
+        // A separating comma is encoded as `%2C`.
+        let add = id.to_string().len() + if i > start { 3 } else { 0 };
+        if i > start && (i - start == MAX_IDS_PER_REQUEST || len + add > MAX_IDS_QUERY_LEN) {
+            batches.push(&ids[start..i]);
+            start = i;
+            len = id.to_string().len();
+        } else {
+            len += add;
+        }
+    }
+    if start < ids.len() {
+        batches.push(&ids[start..]);
+    }
+    batches
+}
+
 mod ops;
 
 // ── ID trait ────────────────────────────────────────────────────────────────
@@ -143,4 +173,26 @@ pub trait CollectionSingletonResource: Send + Sync + 'static {
 
     /// The URL path, without leading slash. E.g. `"account/wallet"`.
     const PATH: &'static str;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn id_batches_respect_count_and_length() {
+        let numbers: Vec<u32> = (0..450).collect();
+        let sizes: Vec<usize> = id_batches(&numbers).iter().map(|b| b.len()).collect();
+        assert_eq!(sizes, [200, 200, 50]);
+
+        let long: Vec<String> = (0..116).map(|i| format!("a_fairly_long_file_id_{i:03}")).collect();
+        let batches = id_batches(&long);
+        assert!(batches.len() > 1);
+        assert_eq!(batches.iter().map(|b| b.len()).sum::<usize>(), 116);
+        for b in batches {
+            let encoded: usize = b.iter().map(String::len).sum::<usize>() + 3 * (b.len() - 1);
+            assert!(encoded <= MAX_IDS_QUERY_LEN);
+        }
+        assert!(id_batches::<u32>(&[]).is_empty());
+    }
 }
