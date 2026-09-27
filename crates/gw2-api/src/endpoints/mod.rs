@@ -12,6 +12,7 @@ pub mod createsubtoken;
 pub mod currencies;
 pub mod items;
 pub mod itemstats;
+pub mod materials;
 pub mod minis;
 pub mod mounts;
 pub mod novelties;

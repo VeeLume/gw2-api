@@ -18,6 +18,7 @@ use crate::endpoints::currencies::CurrencyId;
 use crate::endpoints::colors::ColorId;
 use crate::endpoints::items::{AttributeType, ItemId};
 use crate::endpoints::itemstats::ItemStatId;
+use crate::endpoints::materials::MaterialCategoryId;
 use crate::endpoints::skins::SkinId;
 
 // ── Account singleton ─────────────────────────────────────────────────────────
@@ -160,8 +161,7 @@ pub struct BankSlot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MaterialEntry {
     pub id: ItemId,
-    // TODO: a material category id once /v2/materials is modelled.
-    pub category: u32,
+    pub category: MaterialCategoryId,
     pub count: u32,
     #[serde(default)]
     pub binding: Option<Binding>,
