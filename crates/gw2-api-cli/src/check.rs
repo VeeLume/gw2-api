@@ -78,7 +78,7 @@ struct Fetched {
     missing: Vec<String>,
 }
 
-async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape) -> Result<Fetched, Gw2ApiError> {
+async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape, id_field: &str) -> Result<Fetched, Gw2ApiError> {
     let as_array = |v: Value| match v {
         Value::Array(items) => Ok(items),
         other => Err(Gw2ApiError::Other(format!("expected an array, got {other}"))),
@@ -121,7 +121,7 @@ async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape) ->
             for batch in batches {
                 items.extend(as_array(batch?)?);
             }
-            let returned: BTreeSet<String> = items.iter().filter_map(|v| v.get("id").map(id_string)).collect();
+            let returned: BTreeSet<String> = items.iter().filter_map(|v| v.get(id_field).map(id_string)).collect();
             let missing = ids.into_iter().filter(|i| !returned.contains(i)).collect();
             Ok(Fetched { items, missing })
         }
@@ -130,7 +130,7 @@ async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape) ->
 
 async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, spec: &CheckSpec) -> Outcome {
     let path = format!("/{}", entry.path);
-    let fetched = match fetch(client, &path, spec.shape).await {
+    let fetched = match fetch(client, &path, spec.shape, spec.id_field).await {
         Ok(f) => f,
         Err(Gw2ApiError::MissingPermission(p)) => return Outcome::Skipped(format!("key lacks the `{p}` scope")),
         Err(e) => return Outcome::FetchFailed(e.to_string()),
@@ -140,7 +140,7 @@ async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, 
     let mut ignored: BTreeMap<String, usize> = BTreeMap::new();
     let items = fetched.items.len();
     for v in fetched.items {
-        let id = v.get("id").map(id_string).unwrap_or_else(|| "-".into());
+        let id = v.get(spec.id_field).map(id_string).unwrap_or_else(|| "-".into());
         match (spec.parse)(v) {
             Ok(fields) => {
                 // Count each field once per item.

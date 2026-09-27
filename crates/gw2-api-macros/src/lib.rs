@@ -44,7 +44,8 @@ fn path_to_endpoint(path: &str, override_accessor: Option<Ident>) -> (Ident, Ide
 /// `path="commerce/exchange/coins", fn_name="coins"` → parent=`ExchangeEndpoint`, method=`coins`
 /// `path="createsubtoken", fn_name="createsubtoken"` → parent=None (on Gw2Client)
 fn fn_parent_from_path(path: &str, fn_name: &Ident) -> (Option<Ident>, Ident) {
-    let mut segments: Vec<&str> = path.split('/').collect();
+    // `:id`-style segments are parameters of the method, not handles.
+    let mut segments: Vec<&str> = path.split('/').filter(|s| !s.starts_with(':')).collect();
     let last = *segments.last().unwrap_or(&"");
     let fn_str = fn_name.to_string();
 
@@ -75,7 +76,7 @@ fn fn_parent_from_path(path: &str, fn_name: &Ident) -> (Option<Ident>, Ident) {
 /// `path="recipes/search",  terminal=Some(("input","input"))` → `".recipes().search().input(input)"`
 fn accessor_chain(path: &str, terminal: Option<(&str, &str)>) -> String {
     let mut chain = String::new();
-    for seg in path.split('/') {
+    for seg in path.split('/').filter(|s| !s.starts_with(':')) {
         chain.push('.');
         chain.push_str(seg);
         chain.push_str("()");
@@ -148,6 +149,9 @@ struct EndpointStructArgs {
     /// With `id_type`: live data (e.g. trading post prices) that must bypass the
     /// static cache and store.
     volatile: bool,
+    /// With `id_type`: the field holding the id, when it isn't `id`
+    /// (e.g. `name` for `/v2/characters`).
+    id_field: Option<Ident>,
 }
 
 impl Parse for EndpointStructArgs {
@@ -166,6 +170,7 @@ impl Parse for EndpointStructArgs {
         let mut no_trait = false;
         let mut item: Option<syn::Type> = None;
         let mut volatile = false;
+        let mut id_field: Option<Ident> = None;
         let mut extra_paths: Vec<LitStr> = Vec::new();
 
         loop {
@@ -220,6 +225,10 @@ impl Parse for EndpointStructArgs {
                 }
                 "volatile" => {
                     volatile = true;
+                }
+                "id_field" => {
+                    input.parse::<Token![=]>()?;
+                    id_field = Some(input.parse::<Ident>()?);
                 }
                 "item" => {
                     input.parse::<Token![=]>()?;
@@ -320,6 +329,7 @@ impl Parse for EndpointStructArgs {
             no_trait,
             item,
             volatile,
+            id_field,
         })
     }
 }
@@ -330,6 +340,9 @@ struct EndpointFnArgs {
     auth: bool,
     test_params: Vec<(Ident, Expr)>,
     no_test: bool,
+    /// Attach the method to this handle instead of the one derived from the path
+    /// (e.g. `characters/:id/buildtabs/active` on `CharactersEndpoint`).
+    parent: Option<Ident>,
 }
 
 impl Parse for EndpointFnArgs {
@@ -338,6 +351,7 @@ impl Parse for EndpointFnArgs {
         let mut auth = false;
         let mut test_params = Vec::new();
         let mut no_test = false;
+        let mut parent = None;
 
         loop {
             if input.is_empty() {
@@ -354,6 +368,10 @@ impl Parse for EndpointFnArgs {
                 }
                 "no_test" => {
                     no_test = true;
+                }
+                "parent" => {
+                    input.parse::<Token![=]>()?;
+                    parent = Some(input.parse::<Ident>()?);
                 }
                 "test_params" => {
                     let content;
@@ -389,6 +407,7 @@ impl Parse for EndpointFnArgs {
             auth,
             test_params,
             no_test,
+            parent,
         })
     }
 }
@@ -682,6 +701,7 @@ fn expand_endpoint_struct(
                 call: #call_str,
                 check: ::std::option::Option::Some(::gw2_api::registry::CheckSpec {
                     shape: #extra_shape,
+                    id_field: "id",
                     parse: ::gw2_api::registry::parse_value::<#extra_elem>,
                 }),
                 single: |unauth, auth| {
@@ -830,6 +850,8 @@ fn expand_resource_struct(
     let id_type_ident = id_kind.as_ident(struct_name);
     let auth = args.auth;
     let volatile = args.volatile;
+    let id_field = args.id_field.clone().unwrap_or_else(|| format_ident!("id"));
+    let id_field_str = id_field.to_string();
     // `auth` resources are only reachable from an authenticated client.
     let (state_generics, state_ty) = if auth {
         (quote! {}, quote! { ::gw2_api::client::auth::Authenticated })
@@ -1051,7 +1073,7 @@ fn expand_resource_struct(
             const VOLATILE: bool = #volatile;
 
             fn id(&self) -> &Self::Id {
-                &self.id
+                &self.#id_field
             }
         }
 
@@ -1066,6 +1088,7 @@ fn expand_resource_struct(
             call: #call_str,
             check: ::std::option::Option::Some(::gw2_api::registry::CheckSpec {
                     shape: ::gw2_api::registry::Shape::Bulk,
+                    id_field: #id_field_str,
                     parse: ::gw2_api::registry::parse_value::<#struct_name>,
                 }),
             single: |unauth, auth| {
@@ -1205,6 +1228,7 @@ fn expand_fixed_endpoint_struct(
     let check_spec = quote! {
         ::gw2_api::registry::CheckSpec {
             shape: #check_shape,
+            id_field: "id",
             parse: ::gw2_api::registry::parse_value::<#elem>,
         }
     };
@@ -1467,7 +1491,8 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
     let auth_bool = args.auth;
     let fn_name = &func.sig.ident;
 
-    let (parent_endpoint, _method_name) = fn_parent_from_path(&path_value, fn_name);
+    let (derived_parent, _method_name) = fn_parent_from_path(&path_value, fn_name);
+    let parent_endpoint = args.parent.clone().or(derived_parent);
 
     // Extract the inner type from `Result<T, E>` for display in the registry.
     let type_name_str = match &func.sig.output {
@@ -1492,7 +1517,11 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
     };
     let registry_static = format_ident!(
         "_GW2_REGISTRY_PATH_{}_FN_{}",
-        path_value.replace("/", "_").to_uppercase(),
+        path_value
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect::<String>()
+            .to_uppercase(),
         fn_name.to_string().to_uppercase()
     );
 
@@ -1521,7 +1550,11 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
     // Build chain: if fn_name differs from last path segment, the full path is
     // the handle chain and fn_name is the terminal call. Otherwise strip the last
     // segment from the path (it IS the fn_name) and use fn_name as terminal.
-    let call_sig_str = if fn_str != last_seg {
+    let call_sig_str = if let Some(param_at) = path_value.find("/:") {
+        // path="characters/:id/core", fn="core" → ".characters().core(id)": the handles
+        // before the first parameter, then the method.
+        accessor_chain(&path_value[..param_at], Some((&fn_str, &args_str)))
+    } else if fn_str != last_seg {
         // path="recipes/search", fn="input" → ".recipes().search().input(input)"
         accessor_chain(&path_value, Some((&fn_str, &args_str)))
     } else {
@@ -1613,15 +1646,22 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
                             errors: ::std::vec::Vec::new(),
                         },
                     };
-                    #(#test_assignments)*
-                    match #handle_expr.#fn_name(#(#test_param_names),*).await {
-                        ::std::result::Result::Ok(_) => ::gw2_api::registry::FullFetchResult {
+                    // An inner block, so test params may use `?` (e.g. to look up a character).
+                    let result: ::std::result::Result<(), ::std::string::String> = async {
+                        #(#test_assignments)*
+                        #handle_expr.#fn_name(#(#test_param_names),*).await
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    }
+                    .await;
+                    match result {
+                        ::std::result::Result::Ok(()) => ::gw2_api::registry::FullFetchResult {
                             ok_count: 1,
                             errors: ::std::vec::Vec::new(),
                         },
                         ::std::result::Result::Err(e) => ::gw2_api::registry::FullFetchResult {
                             ok_count: 0,
-                            errors: ::std::vec![(::std::string::String::from(#type_name_str), e.to_string())],
+                            errors: ::std::vec![(::std::string::String::from(#type_name_str), e)],
                         },
                     }
                 })
@@ -1630,15 +1670,22 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
             quote! {
                 ::std::boxed::Box::pin(async move {
                     let client = unauth;
-                    #(#test_assignments)*
-                    match #handle_expr.#fn_name(#(#test_param_names),*).await {
-                        ::std::result::Result::Ok(_) => ::gw2_api::registry::FullFetchResult {
+                    // An inner block, so test params may use `?` (e.g. to look up a character).
+                    let result: ::std::result::Result<(), ::std::string::String> = async {
+                        #(#test_assignments)*
+                        #handle_expr.#fn_name(#(#test_param_names),*).await
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    }
+                    .await;
+                    match result {
+                        ::std::result::Result::Ok(()) => ::gw2_api::registry::FullFetchResult {
                             ok_count: 1,
                             errors: ::std::vec::Vec::new(),
                         },
                         ::std::result::Result::Err(e) => ::gw2_api::registry::FullFetchResult {
                             ok_count: 0,
-                            errors: ::std::vec![(::std::string::String::from(#type_name_str), e.to_string())],
+                            errors: ::std::vec![(::std::string::String::from(#type_name_str), e)],
                         },
                     }
                 })

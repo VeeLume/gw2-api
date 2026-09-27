@@ -61,8 +61,11 @@ All endpoint types use the single unified `#[gw2_endpoint(...)]` macro. The old 
 |------|--------|
 | `path = "..."` | API path (required). Slash-separated; drives accessor chain and struct naming. |
 | `id_type = u32` | Generates `TypeNameId(u32)` newtype + `Resource` impl. The struct needs an `id: TypeNameId` field. Omit for singletons/collections. |
-| `paged` | Adds `PagedResource` impl (enables `pages()` / `all()`). |
+| `paged` | Adds `PagedResource` impl (enables `pages()` / `all()`). With `collection`: `.get()` fetches every page (e.g. trading post transactions). |
+| `id_field = name` | With `id_type`: the field holding the id when it isn't `id` (e.g. characters). |
+| `volatile` | With `id_type`: live data (e.g. trading post prices) that bypasses the static cache and store. |
 | `collection` | Fixed-URL endpoint returning `Vec<T>`. |
+| `item = Type` | With `collection`: the list holds an existing type (e.g. `item = ColorId` for `/v2/account/dyes`); the struct is only a marker. |
 | `nullable` | With `collection`: returns `Vec<Option<T>>` (e.g. `/v2/account/bank`). |
 | `namespace` | Navigation-only handle; generates an accessor but no `.get()`. |
 | `auth` | Auth-required; accessor only on `Gw2Client<Authenticated>`. On ID resources also keeps values out of the static cache. |
@@ -73,9 +76,9 @@ All endpoint types use the single unified `#[gw2_endpoint(...)]` macro. The old 
 | `no_trait` | Suppress trait impl generation. |
 | `also("path2", ...)` | Register additional paths pointing to the same struct. |
 
-`#[gw2_tagged_union]`: a JSON object without `"type"` is an error, unless one unit variant is marked `#[no_type]` (used for documented blank objects).
+`#[gw2_tagged_union]`: a JSON object without `"type"` is an error, unless one variant is marked `#[no_type]`: a unit variant for documented blank objects, or a named-field variant for untyped objects that carry data (skill facts).
 
-On **async functions**: `#[gw2_endpoint(path = "...")]` attaches the fn to the endpoint struct inferred from the second-to-last path segment. Supports `test_params(key = expr)` for registry smoke tests.
+On **async functions**: `#[gw2_endpoint(path = "...")]` attaches the fn to the endpoint struct inferred from the second-to-last path segment. `:id`-style segments are skipped (`characters/:id/core` attaches `core(name)` to `CharactersEndpoint`); `parent = SomeEndpoint` sets the handle explicitly. Supports `test_params(key = expr)` for registry smoke tests; the expressions run in an async block with `client` in scope and may use `?` (e.g. `first_character(&client).await?`).
 
 Endpoint handle names come from the last path segment and are per module, so `mounts/skins` (`SkinsEndpoint` in `mounts.rs`) does not clash with `skins`.
 

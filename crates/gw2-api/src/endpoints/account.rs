@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::endpoints::achievements::AchievementId;
 use crate::endpoints::currencies::CurrencyId;
+use crate::endpoints::characters::CharacterId;
 use crate::endpoints::colors::ColorId;
+use crate::endpoints::guild::GuildId;
 use crate::endpoints::items::{AttributeType, ItemId};
 use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::materials::MaterialCategoryId;
@@ -35,11 +37,10 @@ pub struct Account {
     pub name: String,
     pub world: WorldId,
     #[serde(default)]
-    // TODO: GuildId once /v2/guild/:id is modelled (also `guild_leader`).
-    pub guilds: Vec<String>,
+    pub guilds: Vec<GuildId>,
     /// Requires the `guilds` scope; `None` without it.
     #[serde(default)]
-    pub guild_leader: Option<Vec<String>>,
+    pub guild_leader: Option<Vec<GuildId>>,
     pub created: DateTime<Utc>,
     #[serde(default)]
     pub access: Vec<AccountAccess>,
@@ -148,9 +149,8 @@ pub struct BankSlot {
     #[serde(default)]
     pub stats: Option<SelectedStats>,
     /// The character the item is soulbound to (with `binding: Character`).
-    // TODO: a character name type once /v2/characters is modelled.
     #[serde(default)]
-    pub bound_to: Option<String>,
+    pub bound_to: Option<CharacterId>,
     #[serde(default)]
     pub binding: Option<Binding>,
 }
@@ -215,6 +215,6 @@ mod tests {
         assert_eq!(stats.id.0, 161);
         assert_eq!(stats.attributes[&AttributeType::Power], 251.0);
         assert_eq!(slot.binding, Some(Binding::Character));
-        assert_eq!(slot.bound_to.as_deref(), Some("Hero"));
+        assert_eq!(slot.bound_to.map(|c| c.0).as_deref(), Some("Hero"));
     }
 }

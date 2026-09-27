@@ -6,6 +6,18 @@ use serde::{Deserialize, Serialize};
 use crate::coin::Coin;
 use crate::endpoints::items::ItemId;
 
+/// A guild id (a GUID).
+// TODO: fetchable once /v2/guild/:id is modelled.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GuildId(pub String);
+
+impl std::fmt::Display for GuildId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Handle for `/v2/guild/*`. Access via `client.guild()`. (`/v2/guild` itself is a 404.)
 #[gw2_endpoint(path = "guild", namespace, no_registry)]
 pub struct Guild;

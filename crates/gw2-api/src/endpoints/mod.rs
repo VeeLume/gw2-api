@@ -13,6 +13,7 @@ pub mod account_wizardsvault;
 pub mod achievements;
 pub mod backstory;
 pub mod build;
+pub mod characters;
 pub mod colors;
 pub mod commerce;
 pub mod createsubtoken;

@@ -52,6 +52,9 @@ pub enum Shape {
 /// What the `check` command needs to validate an endpoint against raw API data.
 pub struct CheckSpec {
     pub shape: Shape,
+    /// The JSON field holding an item's id (`"id"`, or e.g. `"name"` for characters),
+    /// to match `?ids=` results against the index.
+    pub id_field: &'static str,
     /// Parse one raw item into the model; `Ok` holds the fields the model ignored.
     pub parse: fn(serde_json::Value) -> Result<Vec<String>, String>,
 }
