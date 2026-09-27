@@ -67,3 +67,18 @@ pub enum GameType {
     PvpLobby,
     Wvw,
 }
+
+/// A playable profession.
+#[gw2_enum]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Profession {
+    Elementalist,
+    Engineer,
+    Guardian,
+    Mesmer,
+    Necromancer,
+    Ranger,
+    Revenant,
+    Thief,
+    Warrior,
+}
