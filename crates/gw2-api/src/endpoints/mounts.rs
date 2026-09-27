@@ -8,6 +8,7 @@
 use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
+use crate::endpoints::colors::ColorId;
 use crate::endpoints::skills::{SkillId, SkillSlot};
 
 /// Handle for all `/v2/mounts/*` sub-endpoints. Access via `client.mounts()`.
@@ -51,8 +52,7 @@ pub struct MountSkin {
 /// Default dye of one mount skin dye channel.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MountDyeSlot {
-    // TODO: ColorId once /v2/colors is modelled.
-    pub color_id: u32,
+    pub color_id: ColorId,
     pub material: DyeMaterial,
 }
 

@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::coin::{Coin, coin_from_u32};
 use crate::common::{GameType, ItemFlag, Rarity};
+use crate::endpoints::colors::ColorId;
 use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::recipes::RecipeId;
 use crate::endpoints::skins::SkinId;
@@ -458,8 +459,7 @@ pub struct ConsumableDetails {
     pub description: Option<String>,
     pub duration_ms: Option<u64>,
     pub unlock_type: Option<UnlockType>,
-    // TODO: ColorId once /v2/colors is modelled.
-    pub color_id: Option<u32>,
+    pub color_id: Option<ColorId>,
     pub recipe_id: Option<RecipeId>,
     #[serde(default)]
     pub extra_recipe_ids: Vec<RecipeId>,

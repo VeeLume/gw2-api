@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::endpoints::achievements::AchievementId;
 use crate::endpoints::currencies::CurrencyId;
+use crate::endpoints::colors::ColorId;
 use crate::endpoints::items::{AttributeType, ItemId};
 use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::skins::SkinId;
@@ -132,9 +133,8 @@ pub struct BankSlot {
     #[serde(default)]
     pub skin: Option<SkinId>,
     /// Dyes applied to the item.
-    // TODO: Vec<ColorId> once /v2/colors is modelled.
     #[serde(default)]
-    pub dyes: Option<Vec<u32>>,
+    pub dyes: Option<Vec<ColorId>>,
     /// Runes and sigils in the item.
     #[serde(default)]
     pub upgrades: Option<Vec<ItemId>>,

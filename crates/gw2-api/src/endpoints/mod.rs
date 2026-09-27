@@ -6,6 +6,7 @@
 pub mod account;
 pub mod achievements;
 pub mod build;
+pub mod colors;
 pub mod commerce;
 pub mod createsubtoken;
 pub mod currencies;
