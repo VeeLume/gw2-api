@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::coin::Coin;
 use crate::endpoints::account::AccountAccess;
 use crate::endpoints::items::ItemId;
+use crate::endpoints::masteries::{MasteryPointId, MasteryRegion};
 use crate::endpoints::minis::MiniId;
 use crate::endpoints::skins::SkinId;
 use crate::endpoints::titles::TitleId;
@@ -81,35 +82,12 @@ pub struct AchievementTier {
     pub points: u32,
 }
 
-/// Region of a mastery point reward.
-#[gw2_enum]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum MasteryRegion {
-    /// Core Tyria.
-    Tyria,
-    /// Heart of Thorns.
-    Maguuma,
-    /// Path of Fire.
-    Desert,
-    /// Icebrood Saga.
-    Tundra,
-    /// End of Dragons.
-    Jade,
-    /// Secrets of the Obscure.
-    Sky,
-    /// Janthir Wilds.
-    Wild,
-    /// Visions of Eternity.
-    Magic,
-}
-
 #[gw2_tagged_union]
 #[derive(Debug, Clone, Serialize)]
 pub enum AchievementReward {
     Coins { count: Coin },
     Item { id: ItemId, count: u32 },
-    // TODO: `id` is a mastery point id, only resolvable via /v2/account/mastery/points.
-    Mastery { id: u32, region: MasteryRegion },
+    Mastery { id: MasteryPointId, region: MasteryRegion },
     Title { id: TitleId },
     Unknown { type_: String },
 }
