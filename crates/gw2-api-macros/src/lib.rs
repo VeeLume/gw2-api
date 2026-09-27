@@ -145,6 +145,9 @@ struct EndpointStructArgs {
     /// With `collection`: the element type, when the list holds an existing type
     /// (e.g. `item = ColorId` for `/v2/account/dyes`). The struct is then only a marker.
     item: Option<syn::Type>,
+    /// With `id_type`: live data (e.g. trading post prices) that must bypass the
+    /// static cache and store.
+    volatile: bool,
 }
 
 impl Parse for EndpointStructArgs {
@@ -162,6 +165,7 @@ impl Parse for EndpointStructArgs {
         let mut no_accessor = false;
         let mut no_trait = false;
         let mut item: Option<syn::Type> = None;
+        let mut volatile = false;
         let mut extra_paths: Vec<LitStr> = Vec::new();
 
         loop {
@@ -213,6 +217,9 @@ impl Parse for EndpointStructArgs {
                 }
                 "no_trait" => {
                     no_trait = true;
+                }
+                "volatile" => {
+                    volatile = true;
                 }
                 "item" => {
                     input.parse::<Token![=]>()?;
@@ -278,6 +285,12 @@ impl Parse for EndpointStructArgs {
                 "`nullable` requires `collection`",
             ));
         }
+        if volatile && id_type.is_none() {
+            return Err(syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "`volatile` requires `id_type` (only ID resources are cached)",
+            ));
+        }
         if item.is_some() && !collection {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
@@ -306,6 +319,7 @@ impl Parse for EndpointStructArgs {
             no_accessor,
             no_trait,
             item,
+            volatile,
         })
     }
 }
@@ -815,6 +829,7 @@ fn expand_resource_struct(
     let struct_name = &input.ident;
     let id_type_ident = id_kind.as_ident(struct_name);
     let auth = args.auth;
+    let volatile = args.volatile;
     // `auth` resources are only reachable from an authenticated client.
     let (state_generics, state_ty) = if auth {
         (quote! {}, quote! { ::gw2_api::client::auth::Authenticated })
@@ -1033,6 +1048,7 @@ fn expand_resource_struct(
             type Id = #id_type_ident;
             const PATH: &'static str = #path_str;
             const AUTH: bool = #auth;
+            const VOLATILE: bool = #volatile;
 
             fn id(&self) -> &Self::Id {
                 &self.id

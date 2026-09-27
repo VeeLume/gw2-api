@@ -25,7 +25,7 @@ use crate::error::Gw2ApiError;
 /// Trading post price listing for an item.
 // path "commerce/prices" → PricesEndpoint, commerce.prices()
 // id_type = ItemId (existing type, no new ID generated)
-#[gw2_endpoint(path = "commerce/prices", id_type = ItemId, paged)]
+#[gw2_endpoint(path = "commerce/prices", id_type = ItemId, paged, volatile)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ItemPrice {
     pub id: ItemId,
@@ -44,7 +44,7 @@ pub struct PriceInfo {
 /// A trading post listing (individual buy/sell orders).
 // path "commerce/listings" → ListingsEndpoint, commerce.listings()
 // id_type = ItemId (existing type, no new ID generated)
-#[gw2_endpoint(path = "commerce/listings", id_type = ItemId, paged)]
+#[gw2_endpoint(path = "commerce/listings", id_type = ItemId, paged, volatile)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Listing {
     pub id: ItemId,

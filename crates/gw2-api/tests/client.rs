@@ -326,3 +326,23 @@ async fn id_list_collections_return_typed_ids() {
     let mounts = client.account().mounts().types().get().await.unwrap();
     assert_eq!(mounts[1].0, "griffon");
 }
+
+#[tokio::test]
+async fn trading_post_prices_are_never_cached() {
+    let server = MockServer::start().await;
+    Mock::given(path("/v2/commerce/prices/19976"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 19976, "whitelisted": false,
+            "buys": { "quantity": 10, "unit_price": 100 },
+            "sells": { "quantity": 5, "unit_price": 120 }
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let client = client(&server);
+    for _ in 0..2 {
+        client.commerce().prices().get(19976).await.unwrap();
+    }
+    assert_eq!(client.cache().entry_count().await, 0);
+}
