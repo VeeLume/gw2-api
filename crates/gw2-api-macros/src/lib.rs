@@ -1439,7 +1439,12 @@ fn expand_fixed_endpoint_struct(
         }
     };
 
-    let call_str = accessor_chain(&path_str.value(), Some(("get", "")));
+    // The call chain uses the accessor name, which `accessor = …` may override.
+    let call_path = match path_str.value().rsplit_once('/') {
+        Some((parent, _)) => format!("{parent}/{accessor_method}"),
+        None => accessor_method.to_string(),
+    };
+    let call_str = accessor_chain(&call_path, Some(("get", "")));
 
     // When no_trait: only emit the endpoint handle + registry entry (no struct, no trait impl).
     let struct_and_trait = if no_trait {
@@ -1502,13 +1507,20 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
             // raw looks like "Result < ExchangeRate , Gw2ApiError >"
             // Extract the first type argument.
             if let Some(inner) = raw.strip_prefix("Result <") {
-                inner
-                    .trim()
-                    .split(',')
-                    .next()
-                    .unwrap_or(inner)
-                    .trim()
-                    .replace(" ", "")
+                // The first type argument ends at the first comma outside `<…>`.
+                let mut depth = 0i32;
+                let end = inner
+                    .char_indices()
+                    .find(|&(_, c)| {
+                        match c {
+                            '<' => depth += 1,
+                            '>' => depth -= 1,
+                            _ => {}
+                        }
+                        c == ',' && depth == 0
+                    })
+                    .map_or(inner.len(), |(i, _)| i);
+                inner[..end].trim().replace(" ", "")
             } else {
                 raw.replace(" ", "")
             }
