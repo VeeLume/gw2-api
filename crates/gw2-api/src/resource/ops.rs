@@ -113,7 +113,8 @@ impl<S: AuthState> Gw2Client<S> {
 impl<S: AuthState> Gw2Client<S> {
     /// Fetch a single resource by ID.
     ///
-    /// Results are cached in the shared static cache (unless the resource is `auth`).
+    /// Results are cached in the shared static cache (unless the resource is
+    /// `auth` or volatile).
     /// Concurrent requests for the same ID share one fetch.
     ///
     /// Known API bugs are corrected automatically via [`Patchable::patch`], before
@@ -136,7 +137,7 @@ impl<S: AuthState> Gw2Client<S> {
             value.patch();
             Ok(value)
         };
-        if R::AUTH {
+        if !R::cacheable() {
             return fetch.await;
         }
         self.inner
@@ -147,7 +148,7 @@ impl<S: AuthState> Gw2Client<S> {
 
     /// Store freshly fetched, already patched values in the static cache.
     async fn cache_all<R: Resource>(&self, items: &[R]) {
-        if R::AUTH || !self.inner.cache.is_enabled() {
+        if !R::cacheable() || !self.inner.cache.is_enabled() {
             return;
         }
         for item in items {
@@ -170,7 +171,7 @@ impl<S: AuthState> Gw2Client<S> {
         ids: impl IntoIterator<Item = R::Id>,
     ) -> Result<Vec<R>, Gw2ApiError> {
         let ids: Vec<R::Id> = ids.into_iter().collect();
-        let cacheable = !R::AUTH && self.inner.cache.is_enabled();
+        let cacheable = R::cacheable() && self.inner.cache.is_enabled();
 
         let mut found: HashMap<R::Id, R> = HashMap::with_capacity(ids.len());
         let mut misses: Vec<R::Id> = Vec::new();

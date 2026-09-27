@@ -51,6 +51,8 @@ pub fn id_batches<T: fmt::Display>(ids: &[T]) -> Vec<&[T]> {
 }
 
 mod ops;
+#[cfg(test)]
+mod volatile_tests;
 
 // ── ID trait ────────────────────────────────────────────────────────────────
 
@@ -90,6 +92,16 @@ pub trait Resource: DeserializeOwned + Clone + Send + Sync + 'static {
     /// Whether the endpoint needs an API key. Such resources are account data
     /// and never enter the shared static cache.
     const AUTH: bool = false;
+
+    /// Whether the data changes between game builds (trade prices, listings).
+    /// Such resources are public but live, so, like `AUTH` ones, they never
+    /// enter the static cache: a cached price would be up to an hour stale.
+    const VOLATILE: bool = false;
+
+    /// Whether values may be kept in the static cache: public and not volatile.
+    fn cacheable() -> bool {
+        !Self::AUTH && !Self::VOLATILE
+    }
 
     /// The resource's own ID, used to match `?ids=` results back to requests.
     fn id(&self) -> &Self::Id;
