@@ -142,6 +142,9 @@ struct EndpointStructArgs {
     accessor: Option<Ident>,
     no_accessor: bool,
     no_trait: bool,
+    /// With `collection`: the element type, when the list holds an existing type
+    /// (e.g. `item = ColorId` for `/v2/account/dyes`). The struct is then only a marker.
+    item: Option<syn::Type>,
 }
 
 impl Parse for EndpointStructArgs {
@@ -158,6 +161,7 @@ impl Parse for EndpointStructArgs {
         let mut accessor = None;
         let mut no_accessor = false;
         let mut no_trait = false;
+        let mut item: Option<syn::Type> = None;
         let mut extra_paths: Vec<LitStr> = Vec::new();
 
         loop {
@@ -209,6 +213,10 @@ impl Parse for EndpointStructArgs {
                 }
                 "no_trait" => {
                     no_trait = true;
+                }
+                "item" => {
+                    input.parse::<Token![=]>()?;
+                    item = Some(input.parse::<syn::Type>()?);
                 }
                 "also" => {
                     // also("path1", "path2", ...) — extra paths sharing this struct type.
@@ -270,6 +278,12 @@ impl Parse for EndpointStructArgs {
                 "`nullable` requires `collection`",
             ));
         }
+        if item.is_some() && !collection {
+            return Err(syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "`item` requires `collection`",
+            ));
+        }
         if namespace && collection {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
@@ -291,6 +305,7 @@ impl Parse for EndpointStructArgs {
             accessor,
             no_accessor,
             no_trait,
+            item,
         })
     }
 }
@@ -485,6 +500,10 @@ fn expand_endpoint_struct(
     let collection = args.collection;
     // With `collection`: the list is paginated; `.get()` fetches every page.
     let paged_collection = args.paged && args.collection;
+    let extra_elem: TokenStream2 = match &args.item {
+        Some(t) => quote! { #t },
+        None => quote! { #struct_name },
+    };
 
     // When no_trait is set, derive the endpoint handle name from the full path
     // (e.g. "commerce/transactions/current/buys" → `CommerceTransactionsCurrentBuysEndpoint`)
@@ -532,7 +551,7 @@ fn expand_endpoint_struct(
                 quote! {
                     match auth {
                         ::std::option::Option::Some(client) => {
-                            client.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await
+                            client.request(#path_with_slash_lit).send::<::std::vec::Vec<#extra_elem>>().await
                                 .map(|_| ())
                                 .map_err(|e| format!("fetch: {e}"))
                         }
@@ -547,7 +566,7 @@ fn expand_endpoint_struct(
                             errors: ::std::vec::Vec::new(),
                         },
                     };
-                    match client.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await {
+                    match client.request(#path_with_slash_lit).send::<::std::vec::Vec<#extra_elem>>().await {
                         ::std::result::Result::Ok(items) => ::gw2_api::registry::FullFetchResult {
                             ok_count: items.len(),
                             errors: ::std::vec::Vec::new(),
@@ -562,12 +581,12 @@ fn expand_endpoint_struct(
         } else {
             (
                 quote! {
-                    unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await
+                    unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#extra_elem>>().await
                         .map(|_| ())
                         .map_err(|e| format!("fetch: {e}"))
                 },
                 quote! {
-                    match unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await {
+                    match unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#extra_elem>>().await {
                         ::std::result::Result::Ok(items) => ::gw2_api::registry::FullFetchResult {
                             ok_count: items.len(),
                             errors: ::std::vec::Vec::new(),
@@ -618,14 +637,14 @@ fn expand_endpoint_struct(
             quote! { ::gw2_api::registry::Shape::Array }
         };
         let extra_fetch = if paged_collection {
-            quote! { self.0.fetch_all_pages::<#struct_name>(#path_with_slash_lit).await }
+            quote! { self.0.fetch_all_pages::<#extra_elem>(#path_with_slash_lit).await }
         } else {
-            quote! { self.0.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await }
+            quote! { self.0.request(#path_with_slash_lit).send::<::std::vec::Vec<#extra_elem>>().await }
         };
         let get_method: TokenStream2 = if auth_bool {
             quote! {
                 impl<'c> #extra_ep<'c, ::gw2_api::client::auth::Authenticated> {
-                    pub async fn get(&self) -> ::std::result::Result<::std::vec::Vec<#struct_name>, ::gw2_api::error::Gw2ApiError> {
+                    pub async fn get(&self) -> ::std::result::Result<::std::vec::Vec<#extra_elem>, ::gw2_api::error::Gw2ApiError> {
                         #extra_fetch
                     }
                 }
@@ -633,7 +652,7 @@ fn expand_endpoint_struct(
         } else {
             quote! {
                 impl<'c, S: ::gw2_api::client::auth::AuthState> #extra_ep<'c, S> {
-                    pub async fn get(&self) -> ::std::result::Result<::std::vec::Vec<#struct_name>, ::gw2_api::error::Gw2ApiError> {
+                    pub async fn get(&self) -> ::std::result::Result<::std::vec::Vec<#extra_elem>, ::gw2_api::error::Gw2ApiError> {
                         #extra_fetch
                     }
                 }
@@ -649,7 +668,7 @@ fn expand_endpoint_struct(
                 call: #call_str,
                 check: ::std::option::Option::Some(::gw2_api::registry::CheckSpec {
                     shape: #extra_shape,
-                    parse: ::gw2_api::registry::parse_value::<#struct_name>,
+                    parse: ::gw2_api::registry::parse_value::<#extra_elem>,
                 }),
                 single: |unauth, auth| {
                     ::std::boxed::Box::pin(async move {
@@ -1102,6 +1121,15 @@ fn expand_fixed_endpoint_struct(
 ) -> syn::Result<TokenStream2> {
     let auth = args.auth;
     let collection = args.collection;
+    // The element type of a collection: the struct itself, or `item = Type`.
+    let elem: TokenStream2 = match &args.item {
+        Some(t) => quote! { #t },
+        None => quote! { #struct_name },
+    };
+    let elem_name = match &args.item {
+        Some(t) => quote! { #t }.to_string().replace(' ', ""),
+        None => struct_name.to_string(),
+    };
     let nullable = args.nullable;
     let no_trait = args.no_trait;
 
@@ -1113,13 +1141,13 @@ fn expand_fixed_endpoint_struct(
     // When no_trait: no trait impl is emitted (shared struct, only extra registry+handle).
     let (get_return_type, trait_impl) = if no_trait {
         // no_trait only makes sense with collection — return Vec<struct_name>.
-        let return_ty = quote! { ::std::vec::Vec<#struct_name> };
+        let return_ty = quote! { ::std::vec::Vec<#elem> };
         (return_ty, quote! {})
     } else if collection {
         let item_ty: TokenStream2 = if nullable {
-            quote! { ::std::option::Option<#struct_name> }
+            quote! { ::std::option::Option<#elem> }
         } else {
-            quote! { #struct_name }
+            quote! { #elem }
         };
         let return_ty = quote! { ::std::vec::Vec<#item_ty> };
         let trait_impl = quote! {
@@ -1142,9 +1170,9 @@ fn expand_fixed_endpoint_struct(
     // The inner fetch call for .get(). When no_trait, inline the request directly.
     let paged_collection = args.paged && collection;
     let fetch_call = if paged_collection {
-        quote! { self.0.fetch_all_pages::<#struct_name>(#path_with_slash_lit).await }
+        quote! { self.0.fetch_all_pages::<#elem>(#path_with_slash_lit).await }
     } else if no_trait {
-        quote! { self.0.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await }
+        quote! { self.0.request(#path_with_slash_lit).send::<::std::vec::Vec<#elem>>().await }
     } else if collection {
         quote! { self.0.fetch_collection::<#struct_name>().await }
     } else {
@@ -1161,14 +1189,14 @@ fn expand_fixed_endpoint_struct(
     let check_spec = quote! {
         ::gw2_api::registry::CheckSpec {
             shape: #check_shape,
-            parse: ::gw2_api::registry::parse_value::<#struct_name>,
+            parse: ::gw2_api::registry::parse_value::<#elem>,
         }
     };
     let type_name_str = if collection {
         if nullable {
-            format!("Vec<Option<{}>>", struct_name)
+            format!("Vec<Option<{}>>", elem_name)
         } else {
-            format!("Vec<{}>", struct_name)
+            format!("Vec<{}>", elem_name)
         }
     } else {
         struct_name.to_string()
@@ -1186,7 +1214,7 @@ fn expand_fixed_endpoint_struct(
     let single_body: TokenStream2 = if no_trait || collection {
         if auth_bool {
             let fetch = if no_trait {
-                quote! { client.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await }
+                quote! { client.request(#path_with_slash_lit).send::<::std::vec::Vec<#elem>>().await }
             } else {
                 quote! { client.fetch_collection::<#struct_name>().await }
             };
@@ -1203,7 +1231,7 @@ fn expand_fixed_endpoint_struct(
         } else {
             if no_trait {
                 quote! {
-                    unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await
+                    unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#elem>>().await
                         .map(|_| ())
                         .map_err(|e| format!("fetch: {e}"))
                 }
@@ -1237,7 +1265,7 @@ fn expand_fixed_endpoint_struct(
     let full_body: TokenStream2 = if no_trait || collection {
         if auth_bool {
             let fetch = if no_trait {
-                quote! { client.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await }
+                quote! { client.request(#path_with_slash_lit).send::<::std::vec::Vec<#elem>>().await }
             } else {
                 quote! { client.fetch_collection::<#struct_name>().await }
             };
@@ -1262,7 +1290,7 @@ fn expand_fixed_endpoint_struct(
             }
         } else {
             let fetch = if no_trait {
-                quote! { unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#struct_name>>().await }
+                quote! { unauth.request(#path_with_slash_lit).send::<::std::vec::Vec<#elem>>().await }
             } else {
                 quote! { unauth.fetch_collection::<#struct_name>().await }
             };

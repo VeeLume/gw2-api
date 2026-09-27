@@ -61,6 +61,22 @@ pub enum Command {
         concurrency: usize,
     },
 
+    /// Print the raw JSON of any API path (with the API key if one is set).
+    ///
+    /// For exploring endpoints that aren't modelled yet, e.g. `raw account/dyes`.
+    Raw {
+        /// Path below /v2, e.g. "account/dyes" or "items/19976".
+        path: String,
+
+        /// Query parameters as key=value, e.g. `-q ids=1,2`.
+        #[arg(short, long)]
+        query: Vec<String>,
+
+        /// Use schema `latest` instead of the pinned one.
+        #[arg(long)]
+        latest: bool,
+    },
+
     /// Parse every raw item against the model, at the pinned and the `latest` schema.
     ///
     /// Reports parse failures per item id, fields the model ignores, and ids the
