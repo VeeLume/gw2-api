@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::CraftingDiscipline;
 use crate::endpoints::currencies::CurrencyId;
+use crate::endpoints::guild::GuildUpgradeId;
 use crate::endpoints::items::ItemId;
 use crate::error::Gw2ApiError;
 
@@ -29,9 +30,8 @@ pub struct Recipe {
     #[serde(default)]
     pub ingredients: Vec<Ingredient>,
     /// The guild upgrade a guild recipe produces (decorations, WvW consumables).
-    // TODO: GuildUpgradeId once /v2/guild/upgrades is modelled.
     #[serde(default)]
-    pub output_upgrade_id: Option<u32>,
+    pub output_upgrade_id: Option<GuildUpgradeId>,
     pub chat_link: String,
 }
 
@@ -46,9 +46,7 @@ pub struct Recipe {
 pub enum Ingredient {
     Item { id: ItemId, count: u32 },
     Currency { id: CurrencyId, count: u32 },
-    /// A guild upgrade id (`/v2/guild/upgrades`, not modelled yet).
-    // TODO: GuildUpgradeId once /v2/guild/upgrades is modelled.
-    GuildUpgrade { id: u32, count: u32 },
+    GuildUpgrade { id: GuildUpgradeId, count: u32 },
     Unknown { type_: String },
 }
 
@@ -187,7 +185,7 @@ mod tests {
         let r: Recipe = serde_json::from_str(json).unwrap();
         assert!(matches!(r.ingredients[0], Ingredient::Item { ref id, count: 2 } if id.0 == 19726));
         assert!(matches!(r.ingredients[1], Ingredient::Currency { ref id, count: 100 } if id.0 == 61));
-        assert!(matches!(r.ingredients[2], Ingredient::GuildUpgrade { id: 279, count: 1 }));
+        assert!(matches!(r.ingredients[2], Ingredient::GuildUpgrade { id: GuildUpgradeId(279), count: 1 }));
         assert_eq!(
             serde_json::to_value(&r.ingredients[1]).unwrap(),
             serde_json::json!({"type": "Currency", "id": 61, "count": 100})

@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::coin::{Coin, coin_from_u32};
 use crate::common::{GameType, ItemFlag, Rarity};
 use crate::endpoints::colors::ColorId;
+use crate::endpoints::guild::GuildUpgradeId;
 use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::recipes::RecipeId;
 use crate::endpoints::skins::SkinId;
@@ -463,8 +464,7 @@ pub struct ConsumableDetails {
     pub recipe_id: Option<RecipeId>,
     #[serde(default)]
     pub extra_recipe_ids: Vec<RecipeId>,
-    // TODO: GuildUpgradeId once /v2/guild/upgrades is modelled.
-    pub guild_upgrade_id: Option<u32>,
+    pub guild_upgrade_id: Option<GuildUpgradeId>,
     pub apply_count: Option<u32>,
     pub name: Option<String>,
     pub icon: Option<String>,
@@ -564,8 +564,7 @@ pub struct GizmoDetails {
     #[serde(rename = "type")]
     pub gizmo_type: GizmoType,
     #[serde(default)]
-    // TODO: GuildUpgradeId once /v2/guild/upgrades is modelled.
-    pub guild_upgrade_id: Option<u32>,
+    pub guild_upgrade_id: Option<GuildUpgradeId>,
     #[serde(default)]
     /// Undocumented; ids of the vendor NPCs the gizmo opens. No API endpoint resolves them.
     pub vendor_ids: Vec<u32>,
