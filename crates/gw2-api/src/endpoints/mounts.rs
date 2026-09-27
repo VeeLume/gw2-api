@@ -5,10 +5,10 @@
 //!   `"mounts/types"` → `TypesEndpoint`  (`mounts.types()`)
 //!   `"mounts/skins"` → `SkinsEndpoint`  (`mounts.skins()`)
 
-use gw2_api_macros::{gw2_endpoint, gw2_enum};
+use gw2_api_macros::gw2_endpoint;
 use serde::{Deserialize, Serialize};
 
-use crate::endpoints::colors::ColorId;
+use crate::endpoints::colors::DyeSlot;
 use crate::endpoints::skills::{SkillId, SkillSlot};
 
 /// Handle for all `/v2/mounts/*` sub-endpoints. Access via `client.mounts()`.
@@ -46,22 +46,5 @@ pub struct MountSkin {
     /// Links the skin to its [`MountType::guid`]. Schema 2025-08-29 replaced the old
     /// `mount` field (the type's string id) with this.
     pub mount_guid: String,
-    pub dye_slots: Vec<MountDyeSlot>,
-}
-
-/// Default dye of one mount skin dye channel.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MountDyeSlot {
-    pub color_id: ColorId,
-    pub material: DyeMaterial,
-}
-
-/// Material a dye channel is applied to. Lowercase in JSON; not listed on the wiki.
-#[gw2_enum(lowercase)]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum DyeMaterial {
-    Cloth,
-    Fur,
-    Leather,
-    Metal,
+    pub dye_slots: Vec<DyeSlot>,
 }

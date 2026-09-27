@@ -63,3 +63,20 @@ pub enum ColorCategory {
     Rare,
     Exclusive,
 }
+
+/// The default dye of one dye channel (mount skins, skiffs, armor skins).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DyeSlot {
+    pub color_id: ColorId,
+    pub material: DyeMaterial,
+}
+
+/// Material a dye channel is applied to. Lowercase in JSON; not listed on the wiki.
+#[gw2_enum(lowercase)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum DyeMaterial {
+    Cloth,
+    Fur,
+    Leather,
+    Metal,
+}
