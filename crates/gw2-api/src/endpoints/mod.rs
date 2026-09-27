@@ -21,3 +21,4 @@ pub mod skills;
 pub mod skins;
 pub mod titles;
 pub mod tokeninfo;
+pub mod worlds;

@@ -20,6 +20,7 @@ use crate::endpoints::items::{AttributeType, ItemId};
 use crate::endpoints::itemstats::ItemStatId;
 use crate::endpoints::materials::MaterialCategoryId;
 use crate::endpoints::skins::SkinId;
+use crate::endpoints::worlds::WorldId;
 
 // ── Account singleton ─────────────────────────────────────────────────────────
 
@@ -32,8 +33,7 @@ pub struct Account {
     /// Seconds played on the account.
     pub age: u64,
     pub name: String,
-    // TODO: WorldId once /v2/worlds is modelled.
-    pub world: u32,
+    pub world: WorldId,
     #[serde(default)]
     // TODO: GuildId once /v2/guild/:id is modelled (also `guild_leader`).
     pub guilds: Vec<String>,
