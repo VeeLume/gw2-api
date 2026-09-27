@@ -1760,19 +1760,21 @@ pub fn gw2_tagged_union(_args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
-    // `#[no_type]` on one unit variant: the value for objects without a `"type"` field
-    // (e.g. the blank achievement bits of recipe-unlock achievements). The marker is
-    // not a real attribute, so strip it from the re-emitted enum.
+    // `#[no_type]` on one variant: used for objects without a `"type"` field — a unit
+    // variant for documented blank objects (e.g. the blank achievement bits of
+    // recipe-unlock achievements), or a named-field variant for untyped objects that
+    // still carry data (e.g. skill facts without a type). The marker is not a real
+    // attribute, so strip it from the re-emitted enum.
     let mut no_type_variant: Option<Ident> = None;
     if let syn::Data::Enum(ref mut data) = input.data {
         for variant in &mut data.variants {
             let before = variant.attrs.len();
             variant.attrs.retain(|a| !a.path().is_ident("no_type"));
             if variant.attrs.len() != before {
-                if !matches!(variant.fields, syn::Fields::Unit) {
+                if matches!(variant.fields, syn::Fields::Unnamed(_)) {
                     return Err(syn::Error::new_spanned(
                         &variant.ident,
-                        "#[no_type] must be on a unit variant",
+                        "#[no_type] must be on a unit or named-field variant",
                     ));
                 }
                 if no_type_variant.replace(variant.ident.clone()).is_some() {
@@ -1795,9 +1797,18 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
 
     let mut arms = Vec::new();
+    // What to return when `"type"` is missing.
+    let mut missing_type = quote! {
+        return ::std::result::Result::Err(::serde::de::Error::missing_field("type"))
+    };
     for variant in &data.variants {
         let vname = &variant.ident;
-        if vname == "Unknown" || no_type_variant.as_ref() == Some(vname) {
+        if vname == "Unknown" {
+            continue;
+        }
+        let is_no_type = no_type_variant.as_ref() == Some(vname);
+        if is_no_type && matches!(variant.fields, syn::Fields::Unit) {
+            missing_type = quote! { return ::std::result::Result::Ok(#name::#vname) };
             continue;
         }
         let tag = vname.to_string();
@@ -1838,12 +1849,17 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
                         }
                     })
                     .collect();
-                quote! {
-                    #tag => {
+                let body = quote! {
+                    {
                         ::gw2_api::ignored::report_unknown_keys(#context, &v, &[#(#keys),*]);
                         ::std::result::Result::Ok(#name::#vname { #(#field_exprs,)* })
                     }
+                };
+                if is_no_type {
+                    missing_type = quote! { return #body };
+                    continue;
                 }
+                quote! { #tag => #body }
             }
             syn::Fields::Unit => {
                 return Err(syn::Error::new_spanned(
@@ -1855,11 +1871,6 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
         arms.push(arm);
     }
 
-    let missing_type = match &no_type_variant {
-        Some(v) => quote! { return ::std::result::Result::Ok(#name::#v) },
-        None => quote! { return ::std::result::Result::Err(::serde::de::Error::missing_field("type")) },
-    };
-
     Ok(quote! {
         #input
 
@@ -1867,11 +1878,11 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
             fn deserialize<D: ::serde::Deserializer<'de>>(d: D) -> ::std::result::Result<Self, D::Error> {
                 #[allow(unused_mut)]
                 let mut v = ::serde_json::Value::deserialize(d)?;
-                let type_str = match v.get("type").and_then(|t| t.as_str()) {
-                    ::std::option::Option::Some(t) => t,
-                    ::std::option::Option::None => #missing_type,
-                };
-                match type_str {
+                if !v.get("type").is_some_and(|t| t.is_string()) {
+                    #missing_type;
+                }
+                let type_str = v["type"].as_str().unwrap_or_default().to_owned();
+                match type_str.as_str() {
                     #(#arms)*
                     other => {
                         ::tracing::warn!(

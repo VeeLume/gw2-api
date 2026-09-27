@@ -82,3 +82,15 @@ pub enum Profession {
     Thief,
     Warrior,
 }
+
+/// The API string, e.g. `Guardian`. Also the id in `/v2/professions/{id}`.
+impl std::fmt::Display for Profession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::String(s)) => f.write_str(&s),
+            _ => Err(std::fmt::Error),
+        }
+    }
+}
+
+impl crate::resource::ResourceId for Profession {}
