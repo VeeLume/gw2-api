@@ -12,6 +12,7 @@ pub use builder::ClientBuilder;
 use crate::cache::ResourceCache;
 use crate::error::Gw2ApiError;
 use crate::rate_limit::RateLimiter;
+use crate::store::StaticStore;
 use auth::{AuthState, Authenticated, Unauthenticated};
 
 pub(crate) const BASE_URL: &str = "https://api.guildwars2.com/v2";
@@ -39,6 +40,8 @@ pub(crate) struct ClientState {
     pub(crate) schema_version: Option<String>,
     pub(crate) max_retries: u32,
     pub(crate) cache: Arc<ResourceCache>,
+    /// Persistent second tier behind `cache`; disabled unless the builder set one.
+    pub(crate) store: Arc<StaticStore>,
     /// The part of every cache key that depends on this client: base URL,
     /// language and schema version.
     pub(crate) cache_scope: Arc<str>,
@@ -187,6 +190,11 @@ impl<S: AuthState> Gw2Client<S> {
     /// The static-data cache this client reads from and fills.
     pub fn cache(&self) -> &Arc<ResourceCache> {
         &self.inner.cache
+    }
+
+    /// The persistent static store behind the cache (disabled unless set on the builder).
+    pub fn store(&self) -> &Arc<StaticStore> {
+        &self.inner.store
     }
 
     /// The same client in another language, sharing limiter and cache.

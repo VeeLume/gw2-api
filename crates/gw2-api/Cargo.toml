@@ -21,7 +21,15 @@ futures = "0.3"
 moka = { version = "0.12", features = ["future"] }
 serde_ignored = "0.1"
 
+# `store` feature: the persistent static store (src/store). rusqlite must match
+# the version of every other crate linking SQLite into the same binary
+# (gw2-companion's gw2-db): cargo allows one `libsqlite3-sys` per build.
+rusqlite = { version = "0.38", features = ["bundled"], optional = true }
+directories = { version = "6", optional = true }
+
 [features]
+# Persistent SQLite store for static data, shared across processes.
+store = ["dep:rusqlite", "dep:directories"]
 # Run live API calls to verify patch tables still match the GW2 API.
 # Usage: cargo test -p gw2-api --features verify-patches
 verify-patches = []

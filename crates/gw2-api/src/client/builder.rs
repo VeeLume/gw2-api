@@ -15,6 +15,7 @@ use super::{BASE_URL, ClientState, DEFAULT_SCHEMA_VERSION, Gw2Client, Language, 
 use crate::cache::ResourceCache;
 use crate::error::Gw2ApiError;
 use crate::rate_limit::{self, RateLimiter};
+use crate::store::StaticStore;
 
 const DEFAULT_MAX_RETRIES: u32 = 5;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -30,6 +31,7 @@ pub struct ClientBuilder<S: AuthState> {
     max_retries: u32,
     timeout: Duration,
     cache: Option<Arc<ResourceCache>>,
+    store: Option<Arc<StaticStore>>,
     rate_limiter: Option<Arc<RateLimiter>>,
     _auth: PhantomData<S>,
 }
@@ -44,6 +46,7 @@ impl ClientBuilder<Unauthenticated> {
             max_retries: DEFAULT_MAX_RETRIES,
             timeout: DEFAULT_TIMEOUT,
             cache: None,
+            store: None,
             rate_limiter: None,
             _auth: PhantomData,
         }
@@ -59,6 +62,7 @@ impl ClientBuilder<Unauthenticated> {
             max_retries: self.max_retries,
             timeout: self.timeout,
             cache: self.cache,
+            store: self.store,
             rate_limiter: self.rate_limiter,
             _auth: PhantomData,
         }
@@ -133,6 +137,14 @@ impl<S: AuthState> ClientBuilder<S> {
 
     /// Use this rate limiter instead of the process-wide [`rate_limit::global`] —
     /// e.g. a [`RateLimiter::gw2_share`] partition.
+    /// Keep static data in a persistent store behind the memory cache, so it
+    /// survives restarts and is shared with other apps using this crate.
+    /// Usually [`StaticStore::global()`] (feature `store`). Default: none.
+    pub fn store(mut self, store: Arc<StaticStore>) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     pub fn rate_limiter(mut self, limiter: Arc<RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
         self
@@ -162,6 +174,9 @@ impl<S: AuthState> ClientBuilder<S> {
             schema_version: self.schema_version,
             max_retries: self.max_retries,
             cache: self.cache.unwrap_or_else(ResourceCache::global),
+            store: self
+                .store
+                .unwrap_or_else(|| Arc::new(StaticStore::disabled())),
             cache_scope: Arc::from(""),
             rate_limiter: self.rate_limiter.unwrap_or_else(rate_limit::global),
         };

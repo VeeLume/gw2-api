@@ -39,6 +39,7 @@ pub mod patches;
 pub mod rate_limit;
 pub mod registry;
 pub mod resource;
+pub mod store;
 
 #[cfg(test)]
 mod auth_resource_tests;
@@ -51,6 +52,7 @@ pub use cache::ResourceCache;
 pub use coin::Coin;
 pub use error::Gw2ApiError;
 pub use rate_limit::RateLimiter;
+pub use store::StaticStore;
 pub use resource::{
     CollectionSingletonResource, PageOptions, PagedResource, Patchable, Resource, SingletonResource,
 };

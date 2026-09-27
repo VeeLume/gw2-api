@@ -14,13 +14,22 @@ use std::collections::{HashMap, HashSet};
 
 use async_stream::stream;
 use serde::de::DeserializeOwned;
-use futures::{Stream, TryStreamExt};
+use serde_json::Value;
+use futures::{Stream, StreamExt, TryStreamExt};
+use tracing::warn;
 
 use crate::client::Gw2Client;
 use crate::client::auth::AuthState;
+use crate::endpoints::build::Build;
 use crate::error::Gw2ApiError;
 
 use super::{CollectionSingletonResource, PagedResource, Patchable, Resource, SingletonResource};
+
+/// Requests in flight when [`all`][Gw2Client::all] fetches a whole set by id
+/// batches. The API answers a batch in 2–9 s regardless of load, so one batch
+/// after another took 3.5 minutes for the ~13k recipes; this many at once stays
+/// far inside the rate limiter's burst.
+const ALL_CONCURRENCY: usize = 16;
 
 /// Options for paginated streaming.
 #[derive(Debug, Clone)]
@@ -133,6 +142,21 @@ impl<S: AuthState> Gw2Client<S> {
 
     async fn get_by_id<R: Resource + Patchable>(&self, id: R::Id) -> Result<R, Gw2ApiError> {
         let fetch = async {
+            if let Some(build) = self.store_build::<R>().await {
+                let store = &self.inner.store;
+                let scope = &self.inner.cache_scope;
+                let stored = store.load(R::PATH, scope, build, vec![id.to_string()]).await;
+                if let Some(value) = stored.first().and_then(|json| parse_stored::<R>(json)) {
+                    return Ok(value);
+                }
+                let raw: Value = self.request(format!("/{}/{}", R::PATH, id)).send().await?;
+                let mut value = R::deserialize(&raw)?;
+                store
+                    .save(R::PATH, scope, build, vec![(id.to_string(), raw.to_string())], false)
+                    .await;
+                value.patch();
+                return Ok(value);
+            }
             let mut value: R = self.request(format!("/{}/{}", R::PATH, id)).send().await?;
             value.patch();
             Ok(value)
@@ -144,6 +168,64 @@ impl<S: AuthState> Gw2Client<S> {
             .cache
             .get_or_fetch::<R, _>(&self.inner.cache_scope, &id, fetch)
             .await
+    }
+
+    /// The build to read and write the persistent store under, or `None` when
+    /// the store is off (disabled, or `R` is not cacheable).
+    ///
+    /// Asks `/v2/build` at most once per [`BUILD_CHECK_INTERVAL`][crate::store::BUILD_CHECK_INTERVAL];
+    /// when it cannot be reached, the last known build stands, so a store filled
+    /// earlier keeps serving offline.
+    async fn store_build<R: Resource>(&self) -> Option<u32> {
+        let store = &self.inner.store;
+        if !R::cacheable() || !store.is_enabled() {
+            return None;
+        }
+        if let Some((build, true)) = store.known_build() {
+            return Some(build);
+        }
+        let _guard = store.build_check_guard().await;
+        // Another caller may have checked while this one waited.
+        let known = store.known_build();
+        if let Some((build, true)) = known {
+            return Some(build);
+        }
+        match self.fetch_singleton::<Build>().await {
+            Ok(build) => {
+                store.set_build(build.id).await;
+                Some(build.id)
+            }
+            Err(e) => {
+                warn!(error = %e, "cannot check /v2/build, serving the static store as is");
+                store.mark_build_check_failed();
+                known.map(|(build, _)| build)
+            }
+        }
+    }
+
+    /// Parse raw API values, store them under `build` (`complete`: they are the
+    /// whole set), and return them patched. Stored raw so later patches apply.
+    async fn parse_and_store<R: Resource + Patchable>(
+        &self,
+        raw: Vec<Value>,
+        build: u32,
+        complete: bool,
+    ) -> Result<Vec<R>, Gw2ApiError> {
+        let mut items = Vec::with_capacity(raw.len());
+        let mut rows = Vec::with_capacity(raw.len());
+        for value in raw {
+            let item = R::deserialize(&value)?;
+            rows.push((item.id().to_string(), value.to_string()));
+            items.push(item);
+        }
+        self.inner
+            .store
+            .save(R::PATH, &self.inner.cache_scope, build, rows, complete)
+            .await;
+        for item in &mut items {
+            item.patch();
+        }
+        Ok(items)
     }
 
     /// Store freshly fetched, already patched values in the static cache.
@@ -188,15 +270,35 @@ impl<S: AuthState> Gw2Client<S> {
             misses.push(id.clone());
         }
 
+        let build = if misses.is_empty() {
+            None
+        } else {
+            self.store_build::<R>().await
+        };
+        if let Some(build) = build {
+            let ids: Vec<String> = misses.iter().map(ToString::to_string).collect();
+            let stored = self.inner.store.load(R::PATH, &self.inner.cache_scope, build, ids).await;
+            let stored: Vec<R> = stored.iter().filter_map(|json| parse_stored::<R>(json)).collect();
+            self.cache_all(&stored).await;
+            found.extend(stored.into_iter().map(|item| (item.id().clone(), item)));
+            misses.retain(|id| !found.contains_key(id));
+        }
+
         for chunk in super::id_batches(&misses) {
-            let mut fetched: Vec<R> = self
-                .request(format!("/{}", R::PATH))
-                .ids(chunk.iter())
-                .send()
-                .await?;
-            for item in &mut fetched {
-                item.patch();
-            }
+            let request = self.request(format!("/{}", R::PATH)).ids(chunk.iter());
+            let fetched: Vec<R> = match build {
+                Some(build) => {
+                    let raw: Vec<Value> = request.send().await?;
+                    self.parse_and_store(raw, build, false).await?
+                }
+                None => {
+                    let mut fetched: Vec<R> = request.send().await?;
+                    for item in &mut fetched {
+                        item.patch();
+                    }
+                    fetched
+                }
+            };
             self.cache_all(&fetched).await;
             found.extend(fetched.into_iter().map(|item| (item.id().clone(), item)));
         }
@@ -216,6 +318,9 @@ impl<S: AuthState> Gw2Client<S> {
     /// Tries `?ids=all` first; on [`Gw2ApiError::BadRequest`] (endpoint doesn't support it),
     /// falls back to full pagination. Equivalent to Python's `await Item.all(expanded=True)`.
     pub(crate) async fn all<R: PagedResource + Patchable>(&self) -> Result<Vec<R>, Gw2ApiError> {
+        if let Some(build) = self.store_build::<R>().await {
+            return self.all_through_store(build).await;
+        }
         match self
             .request(format!("/{}", R::PATH))
             .param("ids", "all")
@@ -230,13 +335,54 @@ impl<S: AuthState> Gw2Client<S> {
                 Ok(results)
             }
             Err(Gw2ApiError::BadRequest(_)) => {
-                // Endpoint doesn't support ids=all — collect all pages
-                self.pages::<R>(PageOptions::default().page_size(200))
-                    .try_collect()
-                    .await
+                // Endpoint doesn't support ids=all (e.g. recipes, items).
+                let mut items: Vec<R> = self.fetch_all_by_ids::<R, R>().await?;
+                for item in &mut items {
+                    item.patch();
+                }
+                self.cache_all(&items).await;
+                Ok(items)
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// [`all`][Self::all] with the persistent store on: the stored set when it is
+    /// complete for `build`, otherwise the whole set fetched, stored and marked
+    /// complete. Order is unspecified.
+    async fn all_through_store<R: PagedResource + Patchable>(&self, build: u32) -> Result<Vec<R>, Gw2ApiError> {
+        let store = &self.inner.store;
+        if let Some(rows) = store.load_complete(R::PATH, &self.inner.cache_scope, build).await {
+            let items: Option<Vec<R>> = rows.iter().map(|json| parse_stored::<R>(json)).collect();
+            if let Some(items) = items {
+                self.cache_all(&items).await;
+                return Ok(items);
+            }
+            // A row that no longer parses: refetch the whole set.
+        }
+        let path = format!("/{}", R::PATH);
+        let raw: Vec<Value> = match self.request(&path).param("ids", "all").send().await {
+            Ok(raw) => raw,
+            Err(Gw2ApiError::BadRequest(_)) => self.fetch_all_by_ids::<R, Value>().await?,
+            Err(e) => return Err(e),
+        };
+        let items = self.parse_and_store(raw, build, true).await?;
+        self.cache_all(&items).await;
+        Ok(items)
+    }
+
+    /// A whole set without `ids=all`: the id list, then `?ids=` batches,
+    /// [`ALL_CONCURRENCY`] at a time, in id-list order. Decoded as `T`: `R`
+    /// itself, or raw JSON for the store.
+    async fn fetch_all_by_ids<R: Resource, T: DeserializeOwned>(&self) -> Result<Vec<T>, Gw2ApiError> {
+        let ids = self.list_ids::<R>().await?;
+        let path = format!("/{}", R::PATH);
+        let batches: Vec<Vec<T>> = futures::stream::iter(super::id_batches(&ids))
+            .map(|chunk| self.request(path.as_str()).ids(chunk.iter()).send::<Vec<T>>())
+            .buffered(ALL_CONCURRENCY)
+            .try_collect()
+            .await?;
+        Ok(batches.into_iter().flatten().collect())
     }
 
     /// Stream all resources page by page.
@@ -323,4 +469,19 @@ fn validate_page_opts(opts: &PageOptions) -> Result<(), Gw2ApiError> {
         ));
     }
     Ok(())
+}
+
+/// A stored value, parsed and patched. `None` (a miss) if it no longer parses,
+/// e.g. after a model change; the caller then refetches it.
+fn parse_stored<R: Resource + Patchable>(json: &str) -> Option<R> {
+    match serde_json::from_str::<R>(json) {
+        Ok(mut value) => {
+            value.patch();
+            Some(value)
+        }
+        Err(e) => {
+            warn!(path = R::PATH, error = %e, "stored value no longer parses, refetching");
+            None
+        }
+    }
 }

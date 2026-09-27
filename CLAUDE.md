@@ -17,7 +17,9 @@ Cargo workspace with three crates:
   - Builder-pattern navigation: `client.items().get(id)`, `client.commerce().prices()`
   - **Shared by default across the process:** one `RateLimiter` (`rate_limit::global()`, burst 300, 5/s, `penalize()` on 429) and one static-data `ResourceCache` (`ResourceCache::global()`). The GW2 limit is per IP and static data is the same for every key.
   - `client.authenticate(key)`, `.unauthenticated()`, `.with_language(l)` and `.with_schema_version(v)` derive clients that share limiter and cache
-  - Cache stores patched, typed values keyed `(TypeId, base|lang|schema, id)`; `get`, `get_many`, `all` and `pages` fill it; resources marked `auth` bypass it
+  - Cache stores patched, typed values keyed `(TypeId, base|lang|schema, id)`; `get`, `get_many`, `all` and `pages` fill it; resources marked `auth` or `volatile` bypass it
+  - **Persistent static store** (`src/store/`, feature `store`, opt-in per client via `ClientBuilder::store(StaticStore::global())`): the tier behind the cache, memory → SQLite → API. One file per machine (`%LOCALAPPDATA%\Veelume\gw2-api\static.db`) shared by every app; raw API JSON in one generic table keyed `(path, scope, id)`, stored before patching; every row carries its game build, `/v2/build` checked at most hourly (offline: last known build serves); `all()` marks a set complete and serves it from disk after. Schema changes additive only; a newer file makes the store fall back to memory. Store failures never fail a request. rusqlite must match gw2-companion's (0.38): one `libsqlite3-sys` per binary
+  - `all()` without `ids=all` (recipes, items): the id list, then `?ids=` batches 16 at a time; the API answers each in 2–9 s regardless of load
   - Errors: 403 `"requires scope X"` → `MissingPermission(X)`, other 401/403 → `InvalidToken`
   - Retry: jittered backoff; 429 (1 s base) separate from 502–504 and network errors (2 s base); 500/501 not retried
   - Patch system for permanent API data bugs (`Patchable` trait, `patches/` modules)
