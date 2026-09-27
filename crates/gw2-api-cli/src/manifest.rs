@@ -115,7 +115,13 @@ pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> 
     // parent routes (e.g. `commerce/transactions`) are covered by their children.
     let covers = |p: &str, route: &Route| {
         let path = registry_path(&route.path);
-        if path.len() != route.path.len() { p == path } else { matches(p, path) }
+        if p == route.path {
+            true // registered under the manifest path itself, e.g. `guild/:id`
+        } else if path.len() != route.path.len() {
+            p == path
+        } else {
+            matches(p, path)
+        }
     };
     let mut missing: Vec<Route> = manifest
         .routes
