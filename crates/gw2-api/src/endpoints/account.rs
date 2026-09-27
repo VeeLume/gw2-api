@@ -155,6 +155,20 @@ pub struct BankSlot {
     pub binding: Option<Binding>,
 }
 
+/// The shared inventory slots. Empty slots are `None`; the slots carry a subset of
+/// the [`BankSlot`] fields.
+#[gw2_endpoint(path = "account/inventory", auth, collection, item = Option<BankSlot>)]
+pub struct AccountInventory;
+
+/// A legendary item stored in the account's legendary armory.
+#[gw2_endpoint(path = "account/legendaryarmory", auth, collection)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountLegendary {
+    pub id: ItemId,
+    /// Copies stored; at most the item's `max_count` in `/v2/legendaryarmory`.
+    pub count: u32,
+}
+
 /// Material storage entry. GET /v2/account/materials returns Vec<MaterialEntry>.
 // path "account/materials" → MaterialsEndpoint, account.materials()
 #[gw2_endpoint(path = "account/materials", auth, collection)]

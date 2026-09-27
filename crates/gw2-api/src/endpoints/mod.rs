@@ -21,6 +21,7 @@ pub mod gliders;
 pub mod items;
 pub mod itemstats;
 pub mod jadebots;
+pub mod legendaryarmory;
 pub mod legends;
 pub mod mailcarriers;
 pub mod mapchests;
