@@ -13,6 +13,7 @@ use crate::endpoints::account::AccountAccess;
 use crate::endpoints::items::ItemId;
 use crate::endpoints::minis::MiniId;
 use crate::endpoints::skins::SkinId;
+use crate::endpoints::titles::TitleId;
 
 // ── Achievement resource ──────────────────────────────────────────────────────
 
@@ -109,8 +110,7 @@ pub enum AchievementReward {
     Item { id: ItemId, count: u32 },
     // TODO: `id` is a mastery point id, only resolvable via /v2/account/mastery/points.
     Mastery { id: u32, region: MasteryRegion },
-    // TODO: TitleId once /v2/titles is modelled.
-    Title { id: u32 },
+    Title { id: TitleId },
     Unknown { type_: String },
 }
 

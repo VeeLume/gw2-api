@@ -19,4 +19,5 @@ pub mod novelties;
 pub mod recipes;
 pub mod skills;
 pub mod skins;
+pub mod titles;
 pub mod tokeninfo;
