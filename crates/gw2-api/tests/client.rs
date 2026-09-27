@@ -346,3 +346,49 @@ async fn trading_post_prices_are_never_cached() {
     }
     assert_eq!(client.cache().entry_count().await, 0);
 }
+
+fn sector(id: u32, name: &str) -> serde_json::Value {
+    json!({ "id": id, "name": name, "level": 1, "coord": [1.5, 2.0], "bounds": [[0, 0], [1, 1]], "chat_link": "x" })
+}
+
+#[tokio::test]
+async fn nested_resources_resolve_their_path_and_cache_per_parent() {
+    let server = MockServer::start().await;
+    for (map, name) in [(15, "Queensdale"), (17, "Harathi")] {
+        Mock::given(path(format!("/v2/continents/1/floors/1/regions/4/maps/{map}/sectors/47")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sector(47, name)))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+
+    // Continent 1, floor 1, region 4, map 15 or 17: the same sector id under two
+    // parents is two values, and each is fetched once.
+    let client = client(&server);
+    for _ in 0..2 {
+        let maps = client.continents().floors(1).regions(1).maps(4);
+        let a = maps.sectors(15).get(47).await.unwrap();
+        let b = maps.sectors(17).get(47).await.unwrap();
+        assert_eq!(a.name.as_deref(), Some("Queensdale"));
+        assert_eq!(b.name.as_deref(), Some("Harathi"));
+    }
+}
+
+#[tokio::test]
+async fn nested_maps_key_their_children_by_id() {
+    let server = MockServer::start().await;
+    Mock::given(path("/v2/continents/1/floors"))
+        .and(query_param("ids", "-27"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+            "id": -27, "texture_dims": [10, 10],
+            "regions": { "4": { "id": 4, "name": "Kryta", "label_coord": [1, 2],
+                "continent_rect": [[0, 0], [5, 5]], "maps": {} } }
+        }])))
+        .mount(&server)
+        .await;
+
+    let floors = client(&server).continents().floors(1).get_many([(-27).into()]).await.unwrap();
+    assert_eq!(floors[0].id.0, -27);
+    assert!(floors[0].clamped_view.is_none());
+    assert_eq!(floors[0].regions[&4.into()].name, "Kryta");
+}

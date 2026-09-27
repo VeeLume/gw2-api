@@ -13,6 +13,7 @@
 //! - Serializes as a plain integer/string
 //! - Has a `.get(&client)` method to fetch the associated resource
 
+use std::borrow::Cow;
 use std::fmt;
 use std::hash::Hash;
 
@@ -74,6 +75,53 @@ impl ResourceId for u32 {}
 impl ResourceId for u64 {}
 impl ResourceId for String {}
 
+// ── Parent trait ────────────────────────────────────────────────────────────
+
+/// The ids a nested resource lives under, e.g. `(ContinentId, FloorId)` for the
+/// regions at `continents/1/floors/1/regions`. `()` for top-level resources.
+///
+/// The resource's [`PATH`][Resource::PATH] is then a template whose `:param`
+/// segments are filled with these ids, in order.
+pub trait ResourceParent: Clone + Send + Sync + 'static {
+    /// The path with every `:param` segment of `template` replaced.
+    fn resolve(&self, template: &'static str) -> Cow<'static, str>;
+}
+
+impl ResourceParent for () {
+    fn resolve(&self, template: &'static str) -> Cow<'static, str> {
+        Cow::Borrowed(template)
+    }
+}
+
+/// Replace the `:param` segments of `template` with `values`, in order.
+fn fill_template(template: &str, values: &[&dyn fmt::Display]) -> String {
+    let mut values = values.iter();
+    template
+        .split('/')
+        .map(|seg| match seg.starts_with(':') {
+            true => values.next().map(ToString::to_string).unwrap_or_else(|| seg.to_string()),
+            false => seg.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+macro_rules! parent_tuple {
+    ($($t:ident),+) => {
+        impl<$($t: ResourceId),+> ResourceParent for ($($t,)+) {
+            #[allow(non_snake_case)]
+            fn resolve(&self, template: &'static str) -> Cow<'static, str> {
+                let ($($t,)+) = self;
+                Cow::Owned(fill_template(template, &[$($t as &dyn fmt::Display),+]))
+            }
+        }
+    };
+}
+parent_tuple!(A);
+parent_tuple!(A, B);
+parent_tuple!(A, B, C);
+parent_tuple!(A, B, C, D);
+
 // ── Multi-resource trait ────────────────────────────────────────────────────
 
 /// A GW2 API resource that lives at `/{PATH}/{id}` and supports bulk access.
@@ -86,7 +134,12 @@ pub trait Resource: DeserializeOwned + Clone + Send + Sync + 'static {
     /// The typed ID for this resource.
     type Id: ResourceId;
 
+    /// The ids of the resources this one is nested in; `()` for top-level ones.
+    type Parent: ResourceParent;
+
     /// The base URL path, without leading slash. E.g. `"items"` or `"commerce/prices"`.
+    /// For nested resources a template, e.g. `"continents/:id/floors"`, filled
+    /// from [`Parent`][Resource::Parent].
     const PATH: &'static str;
 
     /// Whether the endpoint needs an API key. Such resources are account data
@@ -206,5 +259,15 @@ mod tests {
             assert!(encoded <= MAX_IDS_QUERY_LEN);
         }
         assert!(id_batches::<u32>(&[]).is_empty());
+    }
+
+    #[test]
+    fn parent_fills_template_in_order() {
+        assert_eq!(().resolve("items"), "items");
+        let parent = (1u32, String::from("x"), 4u32);
+        assert_eq!(
+            parent.resolve("continents/:id/floors/:floor/regions/:id/maps"),
+            "continents/1/floors/x/regions/4/maps"
+        );
     }
 }

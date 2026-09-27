@@ -57,6 +57,9 @@ pub struct CheckSpec {
     pub id_field: &'static str,
     /// Parse one raw item into the model; `Ok` holds the fields the model ignored.
     pub parse: fn(serde_json::Value) -> Result<Vec<String>, String>,
+    /// For nested resources: the concrete paths to check (the entry's path is a
+    /// template like `continents/:id/floors`). `None` checks the entry's path.
+    pub paths: Option<fn() -> Vec<String>>,
 }
 
 /// Deserialize one raw item as `T`, collecting the fields `T` silently drops.

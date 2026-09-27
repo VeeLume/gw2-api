@@ -24,7 +24,8 @@ fn to_pascal_case(s: &str) -> String {
 /// `"items"` → endpoint=`ItemsEndpoint`, accessor=`items`, parent=None
 /// `"account/wallet"` → endpoint=`WalletEndpoint`, accessor=`wallet`, parent=`AccountEndpoint`
 fn path_to_endpoint(path: &str, override_accessor: Option<Ident>) -> (Ident, Ident, Option<Ident>) {
-    let segments: Vec<&str> = path.split('/').collect();
+    // `:id`-style segments are the parent ids of a nested resource, not handles.
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.starts_with(':')).collect();
     let last = *segments.last().unwrap_or(&"unknown");
     let endpoint_name = format_ident!("{}Endpoint", to_pascal_case(last));
     let accessor_name = override_accessor.unwrap_or_else(|| format_ident!("{}", last));
@@ -91,6 +92,28 @@ fn accessor_chain(path: &str, terminal: Option<(&str, &str)>) -> String {
     chain
 }
 
+/// The accessor chain of a nested resource: each `:param` segment becomes the
+/// argument of the handle before it.
+///
+/// `"continents/:id/floors/:floor/regions"` → `".continents().floors(id).regions(floor).get(id)"`
+fn nested_accessor_chain(path: &str) -> String {
+    let mut chain = String::new();
+    let mut pending: Option<&str> = None;
+    for seg in path.split('/') {
+        if let Some(param) = seg.strip_prefix(':') {
+            pending = Some(param);
+            continue;
+        }
+        chain.push('.');
+        chain.push_str(seg);
+        chain.push('(');
+        chain.push_str(pending.take().unwrap_or(""));
+        chain.push(')');
+    }
+    chain.push_str(".get(id)");
+    chain
+}
+
 // ── Argument parsing ──────────────────────────────────────────────────────────
 
 /// How id_type is specified: either a primitive that triggers newtype generation,
@@ -105,7 +128,7 @@ enum IdType {
 
 impl IdType {
     fn is_primitive(s: &str) -> bool {
-        matches!(s, "u32" | "u64" | "String")
+        matches!(s, "u32" | "u64" | "i32" | "String")
     }
 
     fn as_ident(&self, struct_name: &Ident) -> Ident {
@@ -152,6 +175,13 @@ struct EndpointStructArgs {
     /// With `id_type`: the field holding the id, when it isn't `id`
     /// (e.g. `name` for `/v2/characters`).
     id_field: Option<Ident>,
+    /// With `id_type`: the id types of the `:param` segments of a nested
+    /// resource's path, in order (e.g. `parent(ContinentId, FloorId)`).
+    parent: Vec<syn::Type>,
+    /// With `parent`: the parent ids the registry's `single`/`full` use.
+    test_parent: Option<Expr>,
+    /// With `parent`: the parent ids `check` covers; defaults to `test_parent`.
+    check_parents: Vec<Expr>,
 }
 
 impl Parse for EndpointStructArgs {
@@ -172,6 +202,9 @@ impl Parse for EndpointStructArgs {
         let mut volatile = false;
         let mut id_field: Option<Ident> = None;
         let mut extra_paths: Vec<LitStr> = Vec::new();
+        let mut parent: Vec<syn::Type> = Vec::new();
+        let mut test_parent: Option<Expr> = None;
+        let mut check_parents: Vec<Expr> = Vec::new();
 
         loop {
             if input.is_empty() {
@@ -233,6 +266,26 @@ impl Parse for EndpointStructArgs {
                 "item" => {
                     input.parse::<Token![=]>()?;
                     item = Some(input.parse::<syn::Type>()?);
+                }
+                "parent" => {
+                    let content;
+                    syn::parenthesized!(content in input);
+                    parent = content
+                        .parse_terminated(syn::Type::parse, Token![,])?
+                        .into_iter()
+                        .collect();
+                }
+                "test_parent" => {
+                    input.parse::<Token![=]>()?;
+                    test_parent = Some(input.parse::<Expr>()?);
+                }
+                "check_parents" => {
+                    let content;
+                    syn::parenthesized!(content in input);
+                    check_parents = content
+                        .parse_terminated(Expr::parse, Token![,])?
+                        .into_iter()
+                        .collect();
                 }
                 "also" => {
                     // also("path1", "path2", ...) — extra paths sharing this struct type.
@@ -312,6 +365,25 @@ impl Parse for EndpointStructArgs {
                 "`namespace` and `collection` are mutually exclusive",
             ));
         }
+        let params = path.value().split('/').filter(|s| s.starts_with(':')).count();
+        if id_type.is_some() && params != parent.len() {
+            return Err(syn::Error::new(
+                path.span(),
+                format!("the path has {params} `:param` segments but `parent(..)` lists {} id types", parent.len()),
+            ));
+        }
+        if !parent.is_empty() && (id_type.is_none() || test_parent.is_none()) {
+            return Err(syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "`parent(..)` requires `id_type` and `test_parent`",
+            ));
+        }
+        if parent.is_empty() && (test_parent.is_some() || !check_parents.is_empty()) {
+            return Err(syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "`test_parent` and `check_parents` require `parent(..)`",
+            ));
+        }
 
         Ok(EndpointStructArgs {
             path,
@@ -330,6 +402,9 @@ impl Parse for EndpointStructArgs {
             item,
             volatile,
             id_field,
+            parent,
+            test_parent,
+            check_parents,
         })
     }
 }
@@ -703,6 +778,7 @@ fn expand_endpoint_struct(
                     shape: #extra_shape,
                     id_field: "id",
                     parse: ::gw2_api::registry::parse_value::<#extra_elem>,
+                    paths: ::std::option::Option::None,
                 }),
                 single: |unauth, auth| {
                     ::std::boxed::Box::pin(async move {
@@ -877,6 +953,35 @@ fn expand_resource_struct(
         (quote! { let client = unauth; }, quote! { let client = unauth; })
     };
 
+    // A nested resource: its `:param` path segments are filled from `Parent`.
+    let nested = !args.parent.is_empty();
+    let parent_types = &args.parent;
+    let parent_ty = if nested {
+        quote! { (#(#parent_types,)*) }
+    } else {
+        quote! { () }
+    };
+
+    // `id.get(&client)` needs no parent ids, so only top-level resources get it.
+    let id_get = if nested {
+        quote! {}
+    } else {
+        quote! {
+            impl #id_type_ident {
+                pub fn get<#state_generics>(
+                    &self,
+                    client: &::gw2_api::client::Gw2Client<#state_ty>,
+                ) -> impl ::std::future::Future<Output = ::std::result::Result<#struct_name, ::gw2_api::error::Gw2ApiError>> + Send
+                where
+                    #struct_name: ::gw2_api::resource::Patchable,
+                {
+                    let id = self.clone();
+                    async move { client.get::<#struct_name>(id).await }
+                }
+            }
+        }
+    };
+
     // Optionally generate the newtype ID.
     let id_newtype = match id_kind {
         IdType::Generate(primitive) => {
@@ -894,9 +999,22 @@ fn expand_resource_struct(
                     }
                 }
             } else {
+                // Strings too: ids are the keys of JSON objects (e.g. the regions of a floor).
                 quote! {
                     fn visit_u64<E: ::serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
-                        Ok(#id_name(v as #primitive))
+                        <#primitive>::try_from(v)
+                            .map(#id_name)
+                            .map_err(|_| E::invalid_value(::serde::de::Unexpected::Unsigned(v), &self))
+                    }
+                    fn visit_i64<E: ::serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+                        <#primitive>::try_from(v)
+                            .map(#id_name)
+                            .map_err(|_| E::invalid_value(::serde::de::Unexpected::Signed(v), &self))
+                    }
+                    fn visit_str<E: ::serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                        v.parse::<#primitive>()
+                            .map(#id_name)
+                            .map_err(|_| E::invalid_value(::serde::de::Unexpected::Str(v), &self))
                     }
                 }
             };
@@ -944,18 +1062,7 @@ fn expand_resource_struct(
                     fn from(v: #id_name) -> Self { v.0 }
                 }
                 impl ::gw2_api::resource::ResourceId for #id_name {}
-                impl #id_name {
-                    pub fn get<#state_generics>(
-                        &self,
-                        client: &::gw2_api::client::Gw2Client<#state_ty>,
-                    ) -> impl ::std::future::Future<Output = ::std::result::Result<#struct_name, ::gw2_api::error::Gw2ApiError>> + Send
-                    where
-                        #struct_name: ::gw2_api::resource::Patchable,
-                    {
-                        let id = self.clone();
-                        async move { client.get::<#struct_name>(id).await }
-                    }
-                }
+                #id_get
             }
         }
         IdType::Existing(_) => quote! {},
@@ -973,8 +1080,8 @@ fn expand_resource_struct(
         quote! {}
     };
 
-    let pages_method = if args.paged {
-        quote! {
+    let pages_method = match (args.paged, nested) {
+        (true, false) => quote! {
             /// Stream all resources page by page.
             pub fn pages(
                 &self,
@@ -987,17 +1094,41 @@ fn expand_resource_struct(
             pub async fn all(&self) -> ::std::result::Result<::std::vec::Vec<#struct_name>, ::gw2_api::error::Gw2ApiError> {
                 self.0.all::<#struct_name>().await
             }
-        }
-    } else {
-        quote! {}
+        },
+        (true, true) => quote! {
+            /// Fetch every resource under this parent (`?ids=all`).
+            pub async fn all(&self) -> ::std::result::Result<::std::vec::Vec<#struct_name>, ::gw2_api::error::Gw2ApiError> {
+                self.0.all_in::<#struct_name>(&self.1).await
+            }
+        },
+        (false, _) => quote! {},
     };
 
     let type_name_str = struct_name.to_string();
     let registry_static = format_ident!("_GW2_REGISTRY_{}", struct_name.to_string().to_uppercase());
 
-    // `full` for paged resources uses pages() (same bulk deserialization as the real lib).
-    // Non-paged resources fall back to list_ids() + get_many().
-    let resource_full_body: TokenStream2 = if args.paged {
+    // The parent ids the registry tests run under (nested resources only).
+    let test_parent_bind = match &args.test_parent {
+        Some(expr) => quote! { let parent: #parent_ty = #expr; },
+        None => quote! {},
+    };
+    let (list_ids_call, get_call, get_many_call) = if nested {
+        (
+            quote! { client.list_ids_in::<#struct_name>(&parent) },
+            quote! { client.get_in::<#struct_name>(&parent, id) },
+            quote! { client.get_many_in::<#struct_name>(&parent, ids) },
+        )
+    } else {
+        (
+            quote! { client.list_ids::<#struct_name>() },
+            quote! { client.get::<#struct_name>(id) },
+            quote! { client.get_many::<#struct_name>(ids) },
+        )
+    };
+
+    // `full` for paged top-level resources uses pages() (same bulk deserialization as the real lib).
+    // The rest use list_ids() + get_many().
+    let resource_full_body: TokenStream2 = if args.paged && !nested {
         quote! {
             use ::futures::StreamExt as _;
             let mut ok_count: usize = 0;
@@ -1018,14 +1149,15 @@ fn expand_resource_struct(
         }
     } else {
         quote! {
-            let ids = match client.list_ids::<#struct_name>().await {
+            #test_parent_bind
+            let ids = match #list_ids_call.await {
                 ::std::result::Result::Ok(v) => v,
                 ::std::result::Result::Err(e) => return ::gw2_api::registry::FullFetchResult {
                     ok_count: 0,
                     errors: ::std::vec![(::std::string::String::from("list_ids"), e.to_string())],
                 },
             };
-            match client.get_many::<#struct_name>(ids).await {
+            match #get_many_call.await {
                 ::std::result::Result::Ok(items) => ::gw2_api::registry::FullFetchResult {
                     ok_count: items.len(),
                     errors: ::std::vec::Vec::new(),
@@ -1040,6 +1172,27 @@ fn expand_resource_struct(
 
     let accessor_impl = if args.no_accessor {
         quote! {}
+    } else if nested {
+        // On the parent's handle, taking the last parent id: `continents().floors(1)`.
+        // The parent's handle holds the ids before it (none when it is top-level).
+        let Some(parent) = parent_endpoint else {
+            return Err(syn::Error::new(path_str.span(), "a nested resource needs a parent handle in its path"));
+        };
+        let last = parent_types.last().expect("nested");
+        let held: Vec<Ident> = (0..parent_types.len() - 1).map(|i| format_ident!("p{i}")).collect();
+        let bind_held = if held.is_empty() {
+            quote! {}
+        } else {
+            quote! { let (#(#held,)*) = self.1.clone(); }
+        };
+        quote! {
+            impl<'c, #state_generics> #parent<'c, #state_ty> {
+                pub fn #accessor_method(&self, id: impl ::std::convert::Into<#last>) -> #endpoint_name<'c, #state_ty> {
+                    #bind_held
+                    #endpoint_name(self.0, (#(#held,)* id.into(),))
+                }
+            }
+        }
     } else {
         match parent_endpoint {
             Some(parent) => quote! {
@@ -1059,7 +1212,53 @@ fn expand_resource_struct(
         }
     };
 
-    let call_str = accessor_chain(&path_str.value(), Some(("get", "id")));
+    let call_str = if nested {
+        nested_accessor_chain(&path_str.value())
+    } else {
+        accessor_chain(&path_str.value(), Some(("get", "id")))
+    };
+
+    // `check` on a nested resource covers the resolved paths of `check_parents`.
+    let check_paths = if nested {
+        let parents: Vec<&Expr> = if args.check_parents.is_empty() {
+            args.test_parent.iter().collect()
+        } else {
+            args.check_parents.iter().collect()
+        };
+        quote! {
+            ::std::option::Option::Some(|| ::std::vec![#(
+                ::gw2_api::resource::ResourceParent::resolve(&{ let p: #parent_ty = #parents; p }, #path_str).into_owned()
+            ),*])
+        }
+    } else {
+        quote! { ::std::option::Option::None }
+    };
+
+    let (handle_struct, handle_arg) = if nested {
+        (
+            quote! {
+                pub struct #endpoint_name<'c, S: ::gw2_api::client::auth::AuthState>(
+                    pub(crate) &'c ::gw2_api::client::Gw2Client<S>,
+                    pub(crate) #parent_ty,
+                );
+            },
+            quote! { &self.1, },
+        )
+    } else {
+        (
+            quote! {
+                pub struct #endpoint_name<'c, S: ::gw2_api::client::auth::AuthState>(
+                    pub(crate) &'c ::gw2_api::client::Gw2Client<S>,
+                );
+            },
+            quote! {},
+        )
+    };
+    let (get_fn, get_many_fn, list_ids_fn) = if nested {
+        (quote! { get_in }, quote! { get_many_in }, quote! { list_ids_in })
+    } else {
+        (quote! { get }, quote! { get_many }, quote! { list_ids })
+    };
 
     Ok(quote! {
         #input
@@ -1068,6 +1267,7 @@ fn expand_resource_struct(
 
         impl ::gw2_api::resource::Resource for #struct_name {
             type Id = #id_type_ident;
+            type Parent = #parent_ty;
             const PATH: &'static str = #path_str;
             const AUTH: bool = #auth;
             const VOLATILE: bool = #volatile;
@@ -1090,15 +1290,17 @@ fn expand_resource_struct(
                     shape: ::gw2_api::registry::Shape::Bulk,
                     id_field: #id_field_str,
                     parse: ::gw2_api::registry::parse_value::<#struct_name>,
+                    paths: #check_paths,
                 }),
             single: |unauth, auth| {
                 ::std::boxed::Box::pin(async move {
                     #registry_single_client
-                    let ids = client.list_ids::<#struct_name>().await
+                    #test_parent_bind
+                    let ids = #list_ids_call.await
                         .map_err(|e| format!("list_ids: {e}"))?;
                     let id = ids.into_iter().next()
                         .ok_or_else(|| ::std::string::String::from("endpoint returned no IDs"))?;
-                    client.get::<#struct_name>(id).await
+                    #get_call.await
                         .map(|_| ())
                         .map_err(|e| format!("get: {e}"))
                 })
@@ -1111,9 +1313,7 @@ fn expand_resource_struct(
             },
         };
 
-        pub struct #endpoint_name<'c, S: ::gw2_api::client::auth::AuthState>(
-            pub(crate) &'c ::gw2_api::client::Gw2Client<S>,
-        );
+        #handle_struct
 
         impl<'c, #state_generics> #endpoint_name<'c, #state_ty> {
             /// Fetch a single resource by ID.
@@ -1121,7 +1321,7 @@ fn expand_resource_struct(
                 &self,
                 id: impl ::std::convert::Into<#id_type_ident>,
             ) -> ::std::result::Result<#struct_name, ::gw2_api::error::Gw2ApiError> {
-                self.0.get::<#struct_name>(id).await
+                self.0.#get_fn::<#struct_name>(#handle_arg id).await
             }
 
             /// Fetch multiple resources by IDs (auto-chunked at 200).
@@ -1129,14 +1329,14 @@ fn expand_resource_struct(
                 &self,
                 ids: impl ::std::iter::IntoIterator<Item = #id_type_ident>,
             ) -> ::std::result::Result<::std::vec::Vec<#struct_name>, ::gw2_api::error::Gw2ApiError> {
-                self.0.get_many::<#struct_name>(ids).await
+                self.0.#get_many_fn::<#struct_name>(#handle_arg ids).await
             }
 
             /// List all IDs for this resource.
             pub async fn list_ids(
                 &self,
             ) -> ::std::result::Result<::std::vec::Vec<#id_type_ident>, ::gw2_api::error::Gw2ApiError> {
-                self.0.list_ids::<#struct_name>().await
+                self.0.#list_ids_fn::<#struct_name>(#handle_arg).await
             }
 
             #pages_method
@@ -1230,6 +1430,7 @@ fn expand_fixed_endpoint_struct(
             shape: #check_shape,
             id_field: "id",
             parse: ::gw2_api::registry::parse_value::<#elem>,
+            paths: ::std::option::Option::None,
         }
     };
     let type_name_str = if collection {

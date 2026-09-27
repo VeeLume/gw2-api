@@ -17,7 +17,8 @@ Cargo workspace with three crates:
   - Builder-pattern navigation: `client.items().get(id)`, `client.commerce().prices()`
   - **Shared by default across the process:** one `RateLimiter` (`rate_limit::global()`, burst 300, 5/s, `penalize()` on 429) and one static-data `ResourceCache` (`ResourceCache::global()`). The GW2 limit is per IP and static data is the same for every key.
   - `client.authenticate(key)`, `.unauthenticated()`, `.with_language(l)` and `.with_schema_version(v)` derive clients that share limiter and cache
-  - Cache stores patched, typed values keyed `(TypeId, base|lang|schema, id)`; `get`, `get_many`, `all` and `pages` fill it; resources marked `auth` or `volatile` bypass it
+  - Nested resources (`Resource::Parent`, e.g. the continent floor tree): `get_in`/`get_many_in`/`list_ids_in`/`all_in` take the parent ids; the plain ops are the same with `Parent = ()`
+  - Cache stores patched, typed values keyed `(TypeId, base|lang|schema, id)` (nested: `resolved/path/id`); `get`, `get_many`, `all` and `pages` fill it; resources marked `auth` or `volatile` bypass it
   - **Persistent static store** (`src/store/`, feature `store`, opt-in per client via `ClientBuilder::store(StaticStore::global())`): the tier behind the cache, memory → SQLite → API. One file per machine (`%LOCALAPPDATA%\Veelume\gw2-api\static.db`) shared by every app; raw API JSON in one generic table keyed `(path, scope, id)`, stored before patching; every row carries its game build, `/v2/build` checked at most hourly (offline: last known build serves); `all()` marks a set complete and serves it from disk after. Schema changes additive only; a newer file makes the store fall back to memory. Store failures never fail a request. rusqlite must match gw2-companion's (0.38): one `libsqlite3-sys` per binary
   - `all()` without `ids=all` (recipes, items): the id list, then `?ids=` batches 16 at a time; the API answers each in 2–9 s regardless of load
   - Errors: 403 `"requires scope X"` → `MissingPermission(X)`, other 401/403 → `InvalidToken`
@@ -63,6 +64,9 @@ All endpoint types use the single unified `#[gw2_endpoint(...)]` macro. The old 
 | `id_type = u32` | Generates `TypeNameId(u32)` newtype + `Resource` impl. The struct needs an `id: TypeNameId` field. Omit for singletons/collections. |
 | `paged` | Adds `PagedResource` impl (enables `pages()` / `all()`). With `collection`: `.get()` fetches every page (e.g. trading post transactions). |
 | `id_field = name` | With `id_type`: the field holding the id when it isn't `id` (e.g. characters). |
+| `parent(A, B)` | With `id_type`: a nested resource. The path's `:param` segments are filled from these id types in order, e.g. `path = "continents/:id/floors", parent(ContinentId)`. The accessor goes on the parent's handle and takes the last parent id: `client.continents().floors(1).get(floor)`. Values are cached and stored under the resolved path. Needs `test_parent`. |
+| `test_parent = expr` | With `parent`: the parent ids (a tuple) that `single` and `full` use. |
+| `check_parents(e1, e2)` | With `parent`: the parent ids `check` covers; defaults to `test_parent`. |
 | `volatile` | With `id_type`: live data (e.g. trading post prices) that bypasses the static cache and store. |
 | `collection` | Fixed-URL endpoint returning `Vec<T>`. |
 | `item = Type` | With `collection`: the list holds an existing type (e.g. `item = ColorId` for `/v2/account/dyes`); the struct is only a marker. |
@@ -91,7 +95,7 @@ Every active route in `/v2.json` is modelled (2026-09-27) except these, which ar
 - `wvw/matches/stats/:id/guilds/:guild_id`: 404.
 - `wvw/matches/stats/:id/teams/:team/top/{kdr,kills}`: always `[]`, element shape undocumented.
 
-Not a route but documented: the continent floor tree (`continents/:id/floors/…`), a TODO in `continents.rs`.
+The continent floor tree (`continents/:id/floors/…/maps/:id/{pois,tasks,sectors}`) is not in `/v2.json` but modelled as nested resources.
 
 ## Conventions
 

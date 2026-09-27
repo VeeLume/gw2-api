@@ -6,7 +6,8 @@
 //! every authenticated one alike. Account data never enters it — resources marked
 //! `auth` bypass the cache entirely.
 //!
-//! Entries are keyed by `(TypeId, scope, id)`, where the scope is the client's
+//! Entries are keyed by `(TypeId, scope, id)` (for nested resources the id is
+//! `resolved/parent/path/id`, see [`crate::resource::ResourceParent`]), where the scope is the client's
 //! base URL, language and schema version. Without the language in the key, fetching
 //! a mini in English and then asking a German client returned the English name;
 //! without the schema version, a `latest` client would read values parsed under
@@ -92,18 +93,18 @@ impl ResourceCache {
         }
     }
 
-    fn key<R: Resource>(scope: &Arc<str>, id: &R::Id) -> CacheKey {
-        (TypeId::of::<R>(), scope.clone(), id.to_string())
+    fn key<R: Resource>(scope: &Arc<str>, id: &str) -> CacheKey {
+        (TypeId::of::<R>(), scope.clone(), id.to_owned())
     }
 
-    /// Look up one resource.
-    pub(crate) async fn get<R: Resource + Clone>(&self, scope: &Arc<str>, id: &R::Id) -> Option<R> {
+    /// Look up one resource. `id` is the key from `ops::cache_key`.
+    pub(crate) async fn get<R: Resource + Clone>(&self, scope: &Arc<str>, id: &str) -> Option<R> {
         let value = self.store.as_ref()?.get(&Self::key::<R>(scope, id)).await?;
         value.downcast_ref::<R>().cloned()
     }
 
     /// Store one (already patched) resource.
-    pub(crate) async fn insert<R: Resource + Clone>(&self, scope: &Arc<str>, id: &R::Id, value: R) {
+    pub(crate) async fn insert<R: Resource + Clone>(&self, scope: &Arc<str>, id: &str, value: R) {
         if let Some(store) = &self.store {
             store.insert(Self::key::<R>(scope, id), Arc::new(value)).await;
         }
@@ -112,7 +113,7 @@ impl ResourceCache {
     /// Return the cached value, or run `fetch` to fill it.
     ///
     /// Concurrent misses for the same key share one fetch. Errors are not cached.
-    pub(crate) async fn get_or_fetch<R, F>(&self, scope: &Arc<str>, id: &R::Id, fetch: F) -> Result<R, Gw2ApiError>
+    pub(crate) async fn get_or_fetch<R, F>(&self, scope: &Arc<str>, id: &str, fetch: F) -> Result<R, Gw2ApiError>
     where
         R: Resource + Clone,
         F: Future<Output = Result<R, Gw2ApiError>>,

@@ -58,7 +58,8 @@ pub enum MasteryRegion {
 }
 
 /// Id of a single mastery point (not a track). Achievement rewards grant them;
-/// `/v2/account/mastery/points` lists the unlocked ones. No endpoint describes a point.
+/// `/v2/account/mastery/points` lists the unlocked ones; the continent floor tree
+/// places them on the map (`continents::MasteryPointOnMap`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MasteryPointId(pub u32);

@@ -129,12 +129,22 @@ async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape, id
 }
 
 async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, spec: &CheckSpec) -> Outcome {
-    let path = format!("/{}", entry.path);
-    let fetched = match fetch(client, &path, spec.shape, spec.id_field).await {
-        Ok(f) => f,
-        Err(Gw2ApiError::MissingPermission(p)) => return Outcome::Skipped(format!("key lacks the `{p}` scope")),
-        Err(e) => return Outcome::FetchFailed(e.to_string()),
+    // A nested resource names the concrete paths under its template.
+    let paths = match spec.paths {
+        Some(paths) => paths(),
+        None => vec![entry.path.to_string()],
     };
+    let mut fetched = Fetched { items: Vec::new(), missing: Vec::new() };
+    for path in paths {
+        match fetch(client, &format!("/{path}"), spec.shape, spec.id_field).await {
+            Ok(f) => {
+                fetched.items.extend(f.items);
+                fetched.missing.extend(f.missing);
+            }
+            Err(Gw2ApiError::MissingPermission(p)) => return Outcome::Skipped(format!("key lacks the `{p}` scope")),
+            Err(e) => return Outcome::FetchFailed(format!("{path}: {e}")),
+        }
+    }
 
     let mut failures = Vec::new();
     let mut ignored: BTreeMap<String, usize> = BTreeMap::new();

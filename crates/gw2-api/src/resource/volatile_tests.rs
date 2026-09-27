@@ -21,6 +21,7 @@ struct TestPrice {
 
 impl Resource for TestPrice {
     type Id = u32;
+    type Parent = ();
     const PATH: &'static str = "testprices";
     const VOLATILE: bool = true;
     fn id(&self) -> &u32 {

@@ -23,7 +23,7 @@ use crate::client::auth::AuthState;
 use crate::endpoints::build::Build;
 use crate::error::Gw2ApiError;
 
-use super::{CollectionSingletonResource, PagedResource, Patchable, Resource, SingletonResource};
+use super::{CollectionSingletonResource, PagedResource, Patchable, Resource, ResourceParent, SingletonResource};
 
 /// Requests in flight when [`all`][Gw2Client::all] fetches a whole set by id
 /// batches. The API answers a batch in 2–9 s regardless of load, so one batch
@@ -118,6 +118,21 @@ impl<S: AuthState> Gw2Client<S> {
 }
 
 // ── Multi-resource operations ───────────────────────────────────────────────
+//
+// Every operation has an `_in` form taking the ids of the resources `R` is nested
+// in (`R::Parent`); the plain form is the same for top-level resources. The path
+// is resolved once and used for the request, the cache key and the store, so two
+// parents' values never mix.
+
+/// The cache key of `id` under the resolved `path`: the id itself for top-level
+/// resources, `path/id` for nested ones.
+fn cache_key<R: Resource>(path: &str, id: &R::Id) -> String {
+    if path == R::PATH {
+        id.to_string()
+    } else {
+        format!("{path}/{id}")
+    }
+}
 
 impl<S: AuthState> Gw2Client<S> {
     /// Fetch a single resource by ID.
@@ -128,7 +143,7 @@ impl<S: AuthState> Gw2Client<S> {
     ///
     /// Known API bugs are corrected automatically via [`Patchable::patch`], before
     /// the value is cached.
-    pub(crate) async fn get<R: Resource + Patchable>(
+    pub(crate) async fn get<R: Resource<Parent = ()> + Patchable>(
         &self,
         id: impl Into<R::Id>,
     ) -> Result<R, Gw2ApiError> {
@@ -137,27 +152,37 @@ impl<S: AuthState> Gw2Client<S> {
         // as 999), so requiring the wrapper buys no safety — only boilerplate.
         // Shim pattern: converts here and delegates so the heavy body in get_by_id
         // monomorphizes once per R, not once per (R × Into implementor).
-        self.get_by_id(id.into()).await
+        self.get_by_id(&(), id.into()).await
     }
 
-    async fn get_by_id<R: Resource + Patchable>(&self, id: R::Id) -> Result<R, Gw2ApiError> {
+    /// [`get`][Self::get] for a nested resource.
+    pub(crate) async fn get_in<R: Resource + Patchable>(
+        &self,
+        parent: &R::Parent,
+        id: impl Into<R::Id>,
+    ) -> Result<R, Gw2ApiError> {
+        self.get_by_id(parent, id.into()).await
+    }
+
+    async fn get_by_id<R: Resource + Patchable>(&self, parent: &R::Parent, id: R::Id) -> Result<R, Gw2ApiError> {
+        let path = parent.resolve(R::PATH);
         let fetch = async {
             if let Some(build) = self.store_build::<R>().await {
                 let store = &self.inner.store;
                 let scope = &self.inner.cache_scope;
-                let stored = store.load(R::PATH, scope, build, vec![id.to_string()]).await;
+                let stored = store.load(&path, scope, build, vec![id.to_string()]).await;
                 if let Some(value) = stored.first().and_then(|json| parse_stored::<R>(json)) {
                     return Ok(value);
                 }
-                let raw: Value = self.request(format!("/{}/{}", R::PATH, id)).send().await?;
+                let raw: Value = self.request(format!("/{path}/{id}")).send().await?;
                 let mut value = R::deserialize(&raw)?;
                 store
-                    .save(R::PATH, scope, build, vec![(id.to_string(), raw.to_string())], false)
+                    .save(&path, scope, build, vec![(id.to_string(), raw.to_string())], false)
                     .await;
                 value.patch();
                 return Ok(value);
             }
-            let mut value: R = self.request(format!("/{}/{}", R::PATH, id)).send().await?;
+            let mut value: R = self.request(format!("/{path}/{id}")).send().await?;
             value.patch();
             Ok(value)
         };
@@ -166,7 +191,7 @@ impl<S: AuthState> Gw2Client<S> {
         }
         self.inner
             .cache
-            .get_or_fetch::<R, _>(&self.inner.cache_scope, &id, fetch)
+            .get_or_fetch::<R, _>(&self.inner.cache_scope, &cache_key::<R>(&path, &id), fetch)
             .await
     }
 
@@ -203,10 +228,12 @@ impl<S: AuthState> Gw2Client<S> {
         }
     }
 
-    /// Parse raw API values, store them under `build` (`complete`: they are the
-    /// whole set), and return them patched. Stored raw so later patches apply.
+    /// Parse raw API values, store them under `build` and the resolved `path`
+    /// (`complete`: they are the whole set), and return them patched. Stored raw
+    /// so later patches apply.
     async fn parse_and_store<R: Resource + Patchable>(
         &self,
+        path: &str,
         raw: Vec<Value>,
         build: u32,
         complete: bool,
@@ -220,7 +247,7 @@ impl<S: AuthState> Gw2Client<S> {
         }
         self.inner
             .store
-            .save(R::PATH, &self.inner.cache_scope, build, rows, complete)
+            .save(path, &self.inner.cache_scope, build, rows, complete)
             .await;
         for item in &mut items {
             item.patch();
@@ -229,14 +256,15 @@ impl<S: AuthState> Gw2Client<S> {
     }
 
     /// Store freshly fetched, already patched values in the static cache.
-    async fn cache_all<R: Resource>(&self, items: &[R]) {
+    /// `path` is the resolved path they were fetched from.
+    async fn cache_all<R: Resource>(&self, path: &str, items: &[R]) {
         if !R::cacheable() || !self.inner.cache.is_enabled() {
             return;
         }
         for item in items {
             self.inner
                 .cache
-                .insert::<R>(&self.inner.cache_scope, item.id(), item.clone())
+                .insert::<R>(&self.inner.cache_scope, &cache_key::<R>(path, item.id()), item.clone())
                 .await;
         }
     }
@@ -248,10 +276,20 @@ impl<S: AuthState> Gw2Client<S> {
     /// `ids` (duplicates included). IDs the API does not return are left out.
     ///
     /// Known API bugs are corrected automatically via [`Patchable::patch`].
-    pub(crate) async fn get_many<R: Resource + Patchable>(
+    pub(crate) async fn get_many<R: Resource<Parent = ()> + Patchable>(
         &self,
         ids: impl IntoIterator<Item = R::Id>,
     ) -> Result<Vec<R>, Gw2ApiError> {
+        self.get_many_in(&(), ids).await
+    }
+
+    /// [`get_many`][Self::get_many] for a nested resource.
+    pub(crate) async fn get_many_in<R: Resource + Patchable>(
+        &self,
+        parent: &R::Parent,
+        ids: impl IntoIterator<Item = R::Id>,
+    ) -> Result<Vec<R>, Gw2ApiError> {
+        let path = parent.resolve(R::PATH);
         let ids: Vec<R::Id> = ids.into_iter().collect();
         let cacheable = R::cacheable() && self.inner.cache.is_enabled();
 
@@ -263,10 +301,15 @@ impl<S: AuthState> Gw2Client<S> {
                 continue;
             }
             if cacheable
-                && let Some(hit) = self.inner.cache.get::<R>(&self.inner.cache_scope, id).await {
-                    found.insert(id.clone(), hit);
-                    continue;
-                }
+                && let Some(hit) = self
+                    .inner
+                    .cache
+                    .get::<R>(&self.inner.cache_scope, &cache_key::<R>(&path, id))
+                    .await
+            {
+                found.insert(id.clone(), hit);
+                continue;
+            }
             misses.push(id.clone());
         }
 
@@ -277,19 +320,19 @@ impl<S: AuthState> Gw2Client<S> {
         };
         if let Some(build) = build {
             let ids: Vec<String> = misses.iter().map(ToString::to_string).collect();
-            let stored = self.inner.store.load(R::PATH, &self.inner.cache_scope, build, ids).await;
+            let stored = self.inner.store.load(&path, &self.inner.cache_scope, build, ids).await;
             let stored: Vec<R> = stored.iter().filter_map(|json| parse_stored::<R>(json)).collect();
-            self.cache_all(&stored).await;
+            self.cache_all(&path, &stored).await;
             found.extend(stored.into_iter().map(|item| (item.id().clone(), item)));
             misses.retain(|id| !found.contains_key(id));
         }
 
         for chunk in super::id_batches(&misses) {
-            let request = self.request(format!("/{}", R::PATH)).ids(chunk.iter());
+            let request = self.request(format!("/{path}")).ids(chunk.iter());
             let fetched: Vec<R> = match build {
                 Some(build) => {
                     let raw: Vec<Value> = request.send().await?;
-                    self.parse_and_store(raw, build, false).await?
+                    self.parse_and_store(&path, raw, build, false).await?
                 }
                 None => {
                     let mut fetched: Vec<R> = request.send().await?;
@@ -299,7 +342,7 @@ impl<S: AuthState> Gw2Client<S> {
                     fetched
                 }
             };
-            self.cache_all(&fetched).await;
+            self.cache_all(&path, &fetched).await;
             found.extend(fetched.into_iter().map(|item| (item.id().clone(), item)));
         }
 
@@ -309,20 +352,31 @@ impl<S: AuthState> Gw2Client<S> {
     /// List all IDs for a resource type.
     ///
     /// Equivalent to Python's `await Item.all(expanded=False)`.
-    pub(crate) async fn list_ids<R: Resource>(&self) -> Result<Vec<R::Id>, Gw2ApiError> {
-        self.request(format!("/{}", R::PATH)).send().await
+    pub(crate) async fn list_ids<R: Resource<Parent = ()>>(&self) -> Result<Vec<R::Id>, Gw2ApiError> {
+        self.list_ids_in::<R>(&()).await
+    }
+
+    /// [`list_ids`][Self::list_ids] for a nested resource.
+    pub(crate) async fn list_ids_in<R: Resource>(&self, parent: &R::Parent) -> Result<Vec<R::Id>, Gw2ApiError> {
+        self.request(format!("/{}", parent.resolve(R::PATH))).send().await
     }
 
     /// Fetch all resources of this type.
     ///
     /// Tries `?ids=all` first; on [`Gw2ApiError::BadRequest`] (endpoint doesn't support it),
     /// falls back to full pagination. Equivalent to Python's `await Item.all(expanded=True)`.
-    pub(crate) async fn all<R: PagedResource + Patchable>(&self) -> Result<Vec<R>, Gw2ApiError> {
+    pub(crate) async fn all<R: PagedResource<Parent = ()> + Patchable>(&self) -> Result<Vec<R>, Gw2ApiError> {
+        self.all_in(&()).await
+    }
+
+    /// [`all`][Self::all] for a nested resource: every resource under `parent`.
+    pub(crate) async fn all_in<R: PagedResource + Patchable>(&self, parent: &R::Parent) -> Result<Vec<R>, Gw2ApiError> {
+        let path = parent.resolve(R::PATH);
         if let Some(build) = self.store_build::<R>().await {
-            return self.all_through_store(build).await;
+            return self.all_through_store(&path, build).await;
         }
         match self
-            .request(format!("/{}", R::PATH))
+            .request(format!("/{path}"))
             .param("ids", "all")
             .send::<Vec<R>>()
             .await
@@ -331,16 +385,16 @@ impl<S: AuthState> Gw2Client<S> {
                 for item in &mut results {
                     item.patch();
                 }
-                self.cache_all(&results).await;
+                self.cache_all(&path, &results).await;
                 Ok(results)
             }
             Err(Gw2ApiError::BadRequest(_)) => {
                 // Endpoint doesn't support ids=all (e.g. recipes, items).
-                let mut items: Vec<R> = self.fetch_all_by_ids::<R, R>().await?;
+                let mut items: Vec<R> = self.fetch_all_by_ids::<R, R>(&path).await?;
                 for item in &mut items {
                     item.patch();
                 }
-                self.cache_all(&items).await;
+                self.cache_all(&path, &items).await;
                 Ok(items)
             }
             Err(e) => Err(e),
@@ -349,34 +403,34 @@ impl<S: AuthState> Gw2Client<S> {
 
     /// [`all`][Self::all] with the persistent store on: the stored set when it is
     /// complete for `build`, otherwise the whole set fetched, stored and marked
-    /// complete. Order is unspecified.
-    async fn all_through_store<R: PagedResource + Patchable>(&self, build: u32) -> Result<Vec<R>, Gw2ApiError> {
+    /// complete. Order is unspecified. `path` is resolved, so each parent's set
+    /// is complete on its own.
+    async fn all_through_store<R: PagedResource + Patchable>(&self, path: &str, build: u32) -> Result<Vec<R>, Gw2ApiError> {
         let store = &self.inner.store;
-        if let Some(rows) = store.load_complete(R::PATH, &self.inner.cache_scope, build).await {
+        if let Some(rows) = store.load_complete(path, &self.inner.cache_scope, build).await {
             let items: Option<Vec<R>> = rows.iter().map(|json| parse_stored::<R>(json)).collect();
             if let Some(items) = items {
-                self.cache_all(&items).await;
+                self.cache_all(path, &items).await;
                 return Ok(items);
             }
             // A row that no longer parses: refetch the whole set.
         }
-        let path = format!("/{}", R::PATH);
-        let raw: Vec<Value> = match self.request(&path).param("ids", "all").send().await {
+        let raw: Vec<Value> = match self.request(format!("/{path}")).param("ids", "all").send().await {
             Ok(raw) => raw,
-            Err(Gw2ApiError::BadRequest(_)) => self.fetch_all_by_ids::<R, Value>().await?,
+            Err(Gw2ApiError::BadRequest(_)) => self.fetch_all_by_ids::<R, Value>(path).await?,
             Err(e) => return Err(e),
         };
-        let items = self.parse_and_store(raw, build, true).await?;
-        self.cache_all(&items).await;
+        let items = self.parse_and_store(path, raw, build, true).await?;
+        self.cache_all(path, &items).await;
         Ok(items)
     }
 
     /// A whole set without `ids=all`: the id list, then `?ids=` batches,
     /// [`ALL_CONCURRENCY`] at a time, in id-list order. Decoded as `T`: `R`
-    /// itself, or raw JSON for the store.
-    async fn fetch_all_by_ids<R: Resource, T: DeserializeOwned>(&self) -> Result<Vec<T>, Gw2ApiError> {
-        let ids = self.list_ids::<R>().await?;
-        let path = format!("/{}", R::PATH);
+    /// itself, or raw JSON for the store. `path` is resolved.
+    async fn fetch_all_by_ids<R: Resource, T: DeserializeOwned>(&self, path: &str) -> Result<Vec<T>, Gw2ApiError> {
+        let path = format!("/{path}");
+        let ids: Vec<R::Id> = self.request(path.as_str()).send().await?;
         let batches: Vec<Vec<T>> = futures::stream::iter(super::id_batches(&ids))
             .map(|chunk| self.request(path.as_str()).ids(chunk.iter()).send::<Vec<T>>())
             .buffered(ALL_CONCURRENCY)
@@ -404,7 +458,7 @@ impl<S: AuthState> Gw2Client<S> {
     ///     println!("{}", item.name);
     /// }
     /// ```
-    pub(crate) fn pages<R: PagedResource + Patchable>(
+    pub(crate) fn pages<R: PagedResource<Parent = ()> + Patchable>(
         &self,
         opts: PageOptions,
     ) -> impl Stream<Item = Result<R, Gw2ApiError>> + '_ {
@@ -435,7 +489,7 @@ impl<S: AuthState> Gw2Client<S> {
                         for item in &mut items {
                             item.patch();
                         }
-                        self.cache_all(&items).await;
+                        self.cache_all(R::PATH, &items).await;
                         for item in items {
                             yield Ok(item);
                         }
