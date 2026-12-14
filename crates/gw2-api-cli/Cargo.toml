@@ -4,6 +4,8 @@ description = "Developer CLI for the GW2 API wrapper — list, test, and validat
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "gw2-api-cli"

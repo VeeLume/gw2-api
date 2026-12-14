@@ -74,7 +74,7 @@ impl<'c, S: AuthState> RequestBuilder<'c, S> {
             all_params.push(("v", v.clone()));
         }
 
-        all_params.extend(self.params.into_iter());
+        all_params.extend(self.params);
 
         let req = self.client.inner.http.get(&url).query(&all_params);
 
