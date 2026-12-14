@@ -58,8 +58,8 @@ pub enum ChatLinkError {
 ///
 /// Each variant corresponds to one of the known link type bytes (0x01–0x0F).
 /// ID fields use the same typed newtypes as the rest of the library
-/// (e.g. [`ItemId`], [`RecipeId`], [`SkinId`]), and the [`ChatLink::fetch`]
-/// convenience method resolves the link to a full resource where applicable.
+/// (e.g. [`ItemId`], [`RecipeId`], [`SkinId`]), so an id taken from a link goes
+/// straight into the client (`client.items().get(id)`).
 ///
 /// Encoding back to `[&...]` format is supported via [`fmt::Display`].
 #[derive(Debug, Clone, PartialEq, Eq)]

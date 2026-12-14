@@ -114,7 +114,7 @@ pub enum Binding {
 
 // ── Account sub-collections ───────────────────────────────────────────────────
 
-/// Wallet currency entry. GET /v2/account/wallet returns Vec<WalletEntry>.
+/// Wallet currency entry. GET /v2/account/wallet returns `Vec<WalletEntry>`.
 // path "account/wallet" → WalletEndpoint, account.wallet()
 #[gw2_endpoint(path = "account/wallet", auth, collection)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,7 +123,7 @@ pub struct WalletEntry {
     pub value: i64,
 }
 
-/// Bank slot. GET /v2/account/bank returns Vec<Option<BankSlot>>.
+/// Bank slot. GET /v2/account/bank returns `Vec<Option<BankSlot>>`.
 // path "account/bank" → BankEndpoint, account.bank()
 #[gw2_endpoint(path = "account/bank", auth, collection, nullable)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,7 +169,7 @@ pub struct AccountLegendary {
     pub count: u32,
 }
 
-/// Material storage entry. GET /v2/account/materials returns Vec<MaterialEntry>.
+/// Material storage entry. GET /v2/account/materials returns `Vec<MaterialEntry>`.
 // path "account/materials" → MaterialsEndpoint, account.materials()
 #[gw2_endpoint(path = "account/materials", auth, collection)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,7 +181,7 @@ pub struct MaterialEntry {
     pub binding: Option<Binding>,
 }
 
-/// Player's progress on an achievement. GET /v2/account/achievements returns Vec<AccountAchievement>.
+/// Player's progress on an achievement. GET /v2/account/achievements returns `Vec<AccountAchievement>`.
 // path "account/achievements" → AccountAchievementsEndpoint, account.achievements()
 // accessor name "achievements" conflicts with client.achievements() from achievements.rs,
 // so we use accessor = "achievements" but the endpoint struct is AccountAchievementsEndpoint.

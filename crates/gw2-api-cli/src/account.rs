@@ -51,7 +51,7 @@ pub async fn print_wallet(client: &Gw2Client<Authenticated>) -> Result<()> {
     let mut table = Table::new(rows.into_iter().map(|(_, row)| row));
     table
         .with(Style::sharp())
-        .modify(Columns::single(1), Alignment::right());
+        .modify(Columns::one(1), Alignment::right());
     println!("{table}");
     Ok(())
 }
@@ -108,7 +108,7 @@ pub async fn print_materials(client: &Gw2Client<Authenticated>, include_empty: b
         let mut table = Table::new(rows);
         table
             .with(Style::sharp())
-            .modify(Columns::single(1), Alignment::right());
+            .modify(Columns::one(1), Alignment::right());
         println!("{}\n{table}\n", category.name);
     }
     let held = counts.values().filter(|&&count| count > 0).count();

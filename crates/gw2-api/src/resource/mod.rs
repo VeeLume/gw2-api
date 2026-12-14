@@ -129,10 +129,9 @@ parent_tuple!(A, B, C, D);
 
 /// A GW2 API resource that lives at `/{PATH}/{id}` and supports bulk access.
 ///
-/// Implemented via `#[gw2_endpoint(path = "...", id_type = u32)]`, which gives the type
-/// access to all generic client operations:
-/// [`get`][crate::client::Gw2Client::get], [`get_many`][crate::client::Gw2Client::get_many],
-/// [`list_ids`][crate::client::Gw2Client::list_ids], and [`all`][crate::client::Gw2Client::all].
+/// Implemented via `#[gw2_endpoint(path = "...", id_type = u32)]`, which gives the type's
+/// endpoint handle (e.g. `client.items()`) the generic operations
+/// `get`, `get_many`, `list_ids` and `all`.
 pub trait Resource: DeserializeOwned + Clone + Send + Sync + 'static {
     /// The typed ID for this resource.
     type Id: ResourceId;
@@ -165,9 +164,8 @@ pub trait Resource: DeserializeOwned + Clone + Send + Sync + 'static {
 
 /// Marker trait: this resource supports `?page=N&page_size=M` pagination.
 ///
-/// Opt in via `#[gw2_endpoint(paged, ...)]`. Enables
-/// [`pages`][crate::client::Gw2Client::pages] and
-/// [`all`][crate::client::Gw2Client::all] on the client.
+/// Opt in via `#[gw2_endpoint(paged, ...)]`. Enables `pages` and a paged `all`
+/// on the endpoint handle.
 pub trait PagedResource: Resource {}
 
 // ── Patch trait ─────────────────────────────────────────────────────────────
@@ -194,8 +192,8 @@ pub trait PagedResource: Resource {}
 /// }
 /// ```
 ///
-/// `patch` is called automatically by [`get`][crate::client::Gw2Client::get]
-/// and [`get_many`][crate::client::Gw2Client::get_many] after deserialization.
+/// `patch` is called automatically by every fetch (`get`, `get_many`, `all`, `pages`)
+/// after deserialization.
 pub trait Patchable: Resource {
     /// Apply any known corrections to this resource value.
     ///

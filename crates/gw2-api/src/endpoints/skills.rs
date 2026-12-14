@@ -112,6 +112,7 @@ pub enum SkillWeaponType {
     Focus,
     Greatsword,
     Hammer,
+    LargeBundle,
     Longbow,
     Mace,
     Pistol,
@@ -237,6 +238,9 @@ pub enum SkillSlot {
     #[serde(rename = "Profession_5")]
     Profession5,
     Toolbelt,
+    /// First skill of a transformation; no other `Transform_N` is in the data.
+    #[serde(rename = "Transform_1")]
+    Transform1,
     Utility,
     #[serde(rename = "Weapon_1")]
     Weapon1,

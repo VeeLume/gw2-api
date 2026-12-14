@@ -1,0 +1,11 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  ci:
+    uses: VeeLume/ci/.github/workflows/rust-ci.yml@main
+    with:
+      # Developed and verified on Windows; the tests never hit the live API (wiremock).
+      os: windows-latest

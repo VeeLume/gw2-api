@@ -47,8 +47,9 @@ pub struct Item {
     pub upgrades_into: Vec<ItemUpgrade>,
     #[serde(default)]
     pub upgrades_from: Vec<ItemUpgrade>,
-    /// Type-specific details, keyed by `item_type`.
-    #[serde(default)]
+    /// Type-specific details, keyed by `item_type`. Filled in by the hand-written
+    /// `Deserialize` impl below, which knows the outer type.
+    #[serde(skip_deserializing)]
     pub details: Option<ItemDetails>,
 }
 
@@ -222,9 +223,10 @@ fn item_id_or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Ite
 /// variant to use; the inner `"type"` field carries the sub-discriminator
 /// (e.g. `"LongBow"`, `"Coat"`).
 ///
-/// Since serde cannot propagate the outer `item_type` into deserialization of
-/// `details`, this type implements `Deserialize` manually: each variant's inner
-/// struct reads the `"type"` field itself.
+/// There is no `Deserialize` impl on purpose: the inner `"type"` alone is ambiguous
+/// (`"Immediate"`, `"Default"`), so a details object can only be parsed together
+/// with the outer item type. Use [`ItemDetails::for_item_type`], or deserialize the
+/// whole [`Item`].
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum ItemDetails {
@@ -240,7 +242,8 @@ pub enum ItemDetails {
     Trinket(TrinketDetails),
     UpgradeComponent(UpgradeComponentDetails),
     Weapon(WeaponDetails),
-    /// An unrecognised detail object returned by the API.
+    /// The details of an item type that has no details struct here (none is known to
+    /// send any), kept as raw JSON.
     Unknown(Value),
 }
 
@@ -250,7 +253,8 @@ impl ItemDetails {
     /// This is how [`Item`] parses its details. The inner `"type"` alone is ambiguous:
     /// `"Immediate"` is used by both consumables and containers, `"Default"` by
     /// containers, gizmos and upgrade components. Item types without a dedicated
-    /// details struct fall back to the inner-type dispatch of the `Deserialize` impl.
+    /// details struct yield [`ItemDetails::Unknown`]; `check` reports those as an
+    /// ignored field.
     pub fn for_item_type(item_type: &ItemType, v: Value) -> Result<Self, serde_json::Error> {
         use crate::ignored::from_value;
         Ok(match item_type {
@@ -268,137 +272,12 @@ impl ItemDetails {
                 Self::UpgradeComponent(from_value("ItemDetails::UpgradeComponent", v)?)
             }
             ItemType::Weapon => Self::Weapon(from_value("ItemDetails::Weapon", v)?),
-            _ => serde_json::from_value(v)?,
-        })
-    }
-}
-
-// TODO: best effort without the outer item type: "Immediate" consumables become Container,
-//       "Default" containers become Gizmo. `Item` uses `for_item_type` and is correct.
-impl<'de> Deserialize<'de> for ItemDetails {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = Value::deserialize(d)?;
-
-        // Dispatch on the inner "type" field value, which identifies the sub-type
-        // within each item category. Types with no inner "type" field are detected
-        // by their unique required fields.
-        let type_str = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
-        match type_str {
-            // Armor slots
-            "Boots" | "Coat" | "Gloves" | "Helm" | "HelmAquatic" | "Leggings" | "Shoulders" => {
-                crate::ignored::from_value::<ArmorDetails>("ItemDetails::Armor", v)
-                    .map(ItemDetails::Armor)
-                    .map_err(serde::de::Error::custom)
-            }
-            // Weapon types (one-handed, two-handed, aquatic, other)
-            "Axe" | "Dagger" | "Focus" | "Greatsword" | "Hammer" | "Harpoon" | "LargeBundle"
-            | "LongBow" | "Mace" | "Pistol" | "Rifle" | "Scepter" | "Shield" | "ShortBow"
-            | "SmallBundle" | "Speargun" | "Staff" | "Sword" | "Torch" | "Toy" | "ToyTwoHanded"
-            | "Trident" | "Warhorn" => {
-                crate::ignored::from_value::<WeaponDetails>("ItemDetails::Weapon", v)
-                    .map(ItemDetails::Weapon)
-                    .map_err(serde::de::Error::custom)
-            }
-            // Consumable sub-types
-            "AppearanceChange" | "Booze" | "ContractNpc" | "Currency" | "Food" | "Generic"
-            | "Halloween" | "Megaphone" | "MountRandomUnlock" | "RandomUnlock"
-            | "TeleportToFriend" | "Transmutation" | "Unlock" | "UpgradeRemoval" | "Utility" => {
-                crate::ignored::from_value::<ConsumableDetails>("ItemDetails::Consumable", v)
-                    .map(ItemDetails::Consumable)
-                    .map_err(serde::de::Error::custom)
-            }
-            // "Immediate" is shared by Container and Consumable — distinguish by required fields.
-            "Immediate" => {
-                // ConsumableDetails has many optional fields; ContainerDetails has only "type".
-                // Try Container first (stricter), then Consumable.
-                if let Ok(x) = crate::ignored::from_value::<ContainerDetails>(
-                    "ItemDetails::Container",
-                    v.clone(),
-                ) {
-                    Ok(ItemDetails::Container(x))
-                } else {
-                    crate::ignored::from_value::<ConsumableDetails>("ItemDetails::Consumable", v)
-                        .map(ItemDetails::Consumable)
-                        .map_err(serde::de::Error::custom)
-                }
-            }
-            // Container sub-types (excluding "Immediate" handled above)
-            "GiftBox" | "OpenUI" => {
-                crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v)
-                    .map(ItemDetails::Container)
-                    .map_err(serde::de::Error::custom)
-            }
-            // Gathering sub-types
-            "Bait" | "Fishing" | "Foraging" | "Logging" | "Lure" | "Mining" => {
-                crate::ignored::from_value::<GatheringDetails>("ItemDetails::Gathering", v)
-                    .map(ItemDetails::Gathering)
-                    .map_err(serde::de::Error::custom)
-            }
-            // "ContainerKey", "RentableContractNpc", "UnlimitedConsumable" are Gizmo-only.
-            "ContainerKey" | "RentableContractNpc" | "UnlimitedConsumable" => {
-                crate::ignored::from_value::<GizmoDetails>("ItemDetails::Gizmo", v)
-                    .map(ItemDetails::Gizmo)
-                    .map_err(serde::de::Error::custom)
-            }
-            // Trinket sub-types
-            "Accessory" | "Amulet" | "Ring" => {
-                crate::ignored::from_value::<TrinketDetails>("ItemDetails::Trinket", v)
-                    .map(ItemDetails::Trinket)
-                    .map_err(serde::de::Error::custom)
-            }
-            // Upgrade component sub-types (excluding "Default" handled below)
-            "Gem" | "Rune" | "Sigil" => crate::ignored::from_value::<UpgradeComponentDetails>(
-                "ItemDetails::UpgradeComponent",
-                v,
-            )
-            .map(ItemDetails::UpgradeComponent)
-            .map_err(serde::de::Error::custom),
-            // Tool (always "Salvage")
-            "Salvage" => crate::ignored::from_value::<ToolDetails>("ItemDetails::Tool", v)
-                .map(ItemDetails::Tool)
-                .map_err(serde::de::Error::custom),
-            // "Default" is shared by Container, Gizmo, and UpgradeComponent.
-            // Distinguish by required fields: UpgradeComponent requires "suffix" + "infix_upgrade";
-            // Gizmo has optional vendor_ids; Container has only "type".
-            "Default" => {
-                if let Ok(x) = crate::ignored::from_value::<UpgradeComponentDetails>(
-                    "ItemDetails::UpgradeComponent",
-                    v.clone(),
-                ) {
-                    Ok(ItemDetails::UpgradeComponent(x))
-                } else if let Ok(x) =
-                    crate::ignored::from_value::<GizmoDetails>("ItemDetails::Gizmo", v.clone())
-                {
-                    Ok(ItemDetails::Gizmo(x))
-                } else {
-                    crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v)
-                        .map(ItemDetails::Container)
-                        .map_err(serde::de::Error::custom)
-                }
-            }
-            // No "type" field — distinguish by unique required fields.
-            "" => {
-                if v.get("minipet_id").is_some() {
-                    crate::ignored::from_value::<MiniPetDetails>("ItemDetails::MiniPet", v)
-                        .map(ItemDetails::MiniPet)
-                        .map_err(serde::de::Error::custom)
-                } else if v.get("size").is_some() {
-                    crate::ignored::from_value::<BagDetails>("ItemDetails::Bag", v)
-                        .map(ItemDetails::Bag)
-                        .map_err(serde::de::Error::custom)
-                } else {
-                    // Back item — all fields optional
-                    crate::ignored::from_value::<BackDetails>("ItemDetails::Back", v)
-                        .map(ItemDetails::Back)
-                        .map_err(serde::de::Error::custom)
-                }
-            }
             other => {
-                tracing::warn!(type_ = other, "unknown ItemDetails type from GW2 API");
-                Ok(ItemDetails::Unknown(v))
+                tracing::warn!(item_type = ?other, "details on an item type without a details model");
+                crate::ignored::report(format!("ItemDetails::{other:?}"));
+                Self::Unknown(v)
             }
-        }
+        })
     }
 }
 
@@ -807,10 +686,22 @@ mod tests {
     // Details JSON is the `details` sub-object from the GW2 API.
     // The `"type"` field within details is the sub-type discriminator.
 
+    fn details_of(item_type: ItemType, json: &str) -> ItemDetails {
+        ItemDetails::for_item_type(&item_type, serde_json::from_str(json).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn details_of_an_unmodelled_item_type_are_kept_raw_and_reported() {
+        let (details, ignored) =
+            crate::ignored::collect(|| details_of(ItemType::Trophy, r#"{"type":"Default"}"#));
+        assert!(matches!(details, ItemDetails::Unknown(_)), "{details:?}");
+        assert_eq!(ignored, ["ItemDetails::Trophy"]);
+    }
+
     #[test]
     fn armor_details_deserializes() {
         let json = r#"{"type":"Coat","weight_class":"Heavy","defense":300,"infusion_slots":[],"attribute_adjustment":0.0,"secondary_suffix_item_id":""}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Armor, json);
         match details {
             ItemDetails::Armor(a) => {
                 assert_eq!(a.armor_type, ArmorType::Coat);
@@ -839,7 +730,7 @@ mod tests {
             "suffix_item_id": 24547,
             "secondary_suffix_item_id": ""
         }"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Weapon, json);
         match details {
             ItemDetails::Weapon(w) => {
                 assert_eq!(w.weapon_type, WeaponType::LongBow);
@@ -861,7 +752,7 @@ mod tests {
             "icon": "https://render.guildwars2.com/file/foo/bar.png",
             "description": "30% Magic Find"
         }"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Consumable, json);
         match details {
             ItemDetails::Consumable(c) => {
                 assert_eq!(c.consumable_type, ConsumableType::Food);
@@ -874,7 +765,7 @@ mod tests {
     #[test]
     fn bag_details_deserializes() {
         let json = r#"{"size":20,"no_sell_or_sort":false}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Bag, json);
         match details {
             ItemDetails::Bag(b) => assert_eq!(b.size, 20),
             other => panic!("expected Bag, got {:?}", other),
@@ -884,7 +775,7 @@ mod tests {
     #[test]
     fn trinket_details_deserializes() {
         let json = r#"{"type":"Ring","infusion_slots":[],"attribute_adjustment":0.0,"secondary_suffix_item_id":""}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Trinket, json);
         match details {
             ItemDetails::Trinket(t) => assert_eq!(t.trinket_type, TrinketType::Ring),
             other => panic!("expected Trinket, got {:?}", other),
@@ -894,7 +785,7 @@ mod tests {
     #[test]
     fn upgrade_component_deserializes() {
         let json = r#"{"type":"Sigil","flags":["Axe","Sword"],"infusion_upgrade_flags":[],"suffix":"of Fire","infix_upgrade":{"attributes":[]}}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::UpgradeComponent, json);
         match details {
             ItemDetails::UpgradeComponent(u) => {
                 assert_eq!(u.upgrade_type, UpgradeComponentType::Sigil);
@@ -907,21 +798,21 @@ mod tests {
     #[test]
     fn container_details_deserializes() {
         let json = r#"{"type":"GiftBox"}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Container, json);
         assert!(matches!(details, ItemDetails::Container(_)));
     }
 
     #[test]
     fn gathering_details_deserializes() {
         let json = r#"{"type":"Mining"}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Gathering, json);
         assert!(matches!(details, ItemDetails::Gathering(_)));
     }
 
     #[test]
     fn tool_details_deserializes() {
         let json = r#"{"type":"Salvage","charges":25}"#;
-        let details: ItemDetails = serde_json::from_str(json).unwrap();
+        let details = details_of(ItemType::Tool, json);
         match details {
             ItemDetails::Tool(t) => assert_eq!(t.charges, 25),
             other => panic!("expected Tool, got {:?}", other),
@@ -981,14 +872,14 @@ mod tests {
     #[test]
     fn secondary_suffix_is_an_item_id_or_empty() {
         let two_sigils = r#"{"type":"LongBow","damage_type":"Physical","min_power":920,"max_power":1080,"defense":0,"infusion_slots":[],"attribute_adjustment":682.88,"suffix_item_id":24615,"secondary_suffix_item_id":24599}"#;
-        match serde_json::from_str::<ItemDetails>(two_sigils).unwrap() {
+        match details_of(ItemType::Weapon, two_sigils) {
             ItemDetails::Weapon(w) => {
                 assert_eq!(w.secondary_suffix_item_id.map(|i| i.0), Some(24599))
             }
             other => panic!("expected Weapon, got {other:?}"),
         }
         let empty = r#"{"type":"Ring","infusion_slots":[],"attribute_adjustment":0.0,"secondary_suffix_item_id":""}"#;
-        match serde_json::from_str::<ItemDetails>(empty).unwrap() {
+        match details_of(ItemType::Trinket, empty) {
             ItemDetails::Trinket(t) => assert!(t.secondary_suffix_item_id.is_none()),
             other => panic!("expected Trinket, got {other:?}"),
         }

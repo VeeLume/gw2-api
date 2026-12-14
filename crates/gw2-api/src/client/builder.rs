@@ -135,8 +135,6 @@ impl<S: AuthState> ClientBuilder<S> {
         self
     }
 
-    /// Use this rate limiter instead of the process-wide [`rate_limit::global`] —
-    /// e.g. a [`RateLimiter::gw2_share`] partition.
     /// Keep static data in a persistent store behind the memory cache, so it
     /// survives restarts and is shared with other apps using this crate.
     /// Usually [`StaticStore::global()`] (feature `store`). Default: none.
@@ -145,6 +143,8 @@ impl<S: AuthState> ClientBuilder<S> {
         self
     }
 
+    /// Use this rate limiter instead of the process-wide [`rate_limit::global`] —
+    /// e.g. a [`RateLimiter::gw2_share`] partition.
     pub fn rate_limiter(mut self, limiter: Arc<RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
         self

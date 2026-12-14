@@ -2363,6 +2363,12 @@ fn expand_enum(input: DeriveInput, lowercase: bool) -> syn::Result<TokenStream2>
                             value = other,
                             "unknown enum variant from GW2 API",
                         );
+                        // Shown by the CLI's `check` next to the ignored fields.
+                        ::gw2_api::ignored::report(::std::format!(
+                            "{}::Unknown({:?})",
+                            ::std::stringify!(#name),
+                            other,
+                        ));
                         ::std::result::Result::Ok(Self::Unknown(other.to_owned()))
                     }
                 }

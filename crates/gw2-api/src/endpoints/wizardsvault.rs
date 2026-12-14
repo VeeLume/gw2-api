@@ -56,6 +56,7 @@ pub struct WizardsVaultObjective {
 #[gw2_enum]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WizardsVaultTrack {
+    Bonus,
     PvE,
     PvP,
     WvW,

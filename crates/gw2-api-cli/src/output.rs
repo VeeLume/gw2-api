@@ -88,7 +88,7 @@ fn colored_table<T: Tabled>(rows: Vec<T>, row_colors: Vec<Color>) -> Table {
     table.with(Style::modern());
     // Row 0 is the header — data rows start at index 1.
     for (i, color) in row_colors.into_iter().enumerate() {
-        table.with(Colorization::exact([color], Rows::single(i + 1)));
+        table.with(Colorization::exact([color], Rows::one(i + 1)));
     }
     table
 }
