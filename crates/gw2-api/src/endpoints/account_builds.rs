@@ -15,7 +15,11 @@ use crate::error::Gw2ApiError;
 /// no id of their own, so this fetches them all at once.
 #[gw2_endpoint(path = "account/buildstorage", auth)]
 pub async fn buildstorage(&self) -> Result<Vec<CharacterBuild>, Gw2ApiError> {
-    self.0.request("/account/buildstorage").param("ids", "all").send().await
+    self.0
+        .request("/account/buildstorage")
+        .param("ids", "all")
+        .send()
+        .await
 }
 
 /// The account's World vs. World team and guild.

@@ -64,7 +64,11 @@ pub async fn fetch_manifest(pinned: &str) -> Result<LiveManifest> {
         .into_iter()
         .filter(|r| r.active)
         .map(|r| Route {
-            path: r.path.trim_start_matches('/').trim_start_matches("v2/").to_string(),
+            path: r
+                .path
+                .trim_start_matches('/')
+                .trim_start_matches("v2/")
+                .to_string(),
             lang: r.lang,
             auth: r.auth,
         })
@@ -76,7 +80,10 @@ pub async fn fetch_manifest(pinned: &str) -> Result<LiveManifest> {
         .filter(|s| s.v.as_str() > pinned)
         .map(|s| (s.v, s.desc))
         .collect();
-    Ok(LiveManifest { routes, newer_schemas })
+    Ok(LiveManifest {
+        routes,
+        newer_schemas,
+    })
 }
 
 /// Coverage of the live manifest by the registry.
@@ -109,7 +116,11 @@ fn matches(registry: &str, manifest: &str) -> bool {
 
 pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> CoverageDiff {
     let impl_paths: HashSet<&str> = implemented.iter().map(|e| e.path).collect();
-    let manifest_paths: HashSet<&str> = manifest.routes.iter().map(|r| registry_path(&r.path)).collect();
+    let manifest_paths: HashSet<&str> = manifest
+        .routes
+        .iter()
+        .map(|r| registry_path(&r.path))
+        .collect();
 
     // A route `x/:id` is the resource `x` itself and needs an exact match; only
     // parent routes (e.g. `commerce/transactions`) are covered by their children.
@@ -149,5 +160,10 @@ pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> 
     auth_mismatch.sort();
     auth_mismatch.dedup();
 
-    CoverageDiff { missing, extra, covered, auth_mismatch }
+    CoverageDiff {
+        missing,
+        extra,
+        covered,
+        auth_mismatch,
+    }
 }

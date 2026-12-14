@@ -63,9 +63,17 @@ pub enum TrainingCategory {
 #[serde(tag = "type")]
 pub enum TrainingStep {
     /// `cost` is in hero points.
-    Skill { cost: u32, skill_id: SkillId },
-    Trait { cost: u32, trait_id: TraitId },
-    Unknown { type_: String },
+    Skill {
+        cost: u32,
+        skill_id: SkillId,
+    },
+    Trait {
+        cost: u32,
+        trait_id: TraitId,
+    },
+    Unknown {
+        type_: String,
+    },
 }
 
 /// A weapon of a profession.

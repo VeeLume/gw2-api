@@ -85,11 +85,23 @@ pub struct AchievementTier {
 #[gw2_tagged_union]
 #[derive(Debug, Clone, Serialize)]
 pub enum AchievementReward {
-    Coins { count: Coin },
-    Item { id: ItemId, count: u32 },
-    Mastery { id: MasteryPointId, region: MasteryRegion },
-    Title { id: TitleId },
-    Unknown { type_: String },
+    Coins {
+        count: Coin,
+    },
+    Item {
+        id: ItemId,
+        count: u32,
+    },
+    Mastery {
+        id: MasteryPointId,
+        region: MasteryRegion,
+    },
+    Title {
+        id: TitleId,
+    },
+    Unknown {
+        type_: String,
+    },
 }
 
 /// One step of an achievement. Its position in `bits` is the index that
@@ -97,18 +109,31 @@ pub enum AchievementReward {
 #[gw2_tagged_union]
 #[derive(Debug, Clone, Serialize)]
 pub enum AchievementBit {
-    Text { text: String },
+    Text {
+        text: String,
+    },
     /// `text` is optional; e.g. fishing achievements put the hole, bait and time of day there.
-    Item { id: ItemId, text: Option<String> },
-    Minipet { id: MiniId, text: Option<String> },
-    Skin { id: SkinId, text: Option<String> },
+    Item {
+        id: ItemId,
+        text: Option<String>,
+    },
+    Minipet {
+        id: MiniId,
+        text: Option<String>,
+    },
+    Skin {
+        id: SkinId,
+        text: Option<String>,
+    },
     /// A blank `{}` object. Documented: achievements that track recipe unlocks
     /// omit the details (e.g. 5585 "Dragon Ice Infuser").
     /// <https://github.com/arenanet/api-cdi/issues/670>,
     /// <https://github.com/gw2-api/issues/issues/15>
     #[no_type]
     Blank,
-    Unknown { type_: String },
+    Unknown {
+        type_: String,
+    },
 }
 
 // ── Sub-resources ─────────────────────────────────────────────────────────────
@@ -202,7 +227,8 @@ mod tests {
     #[test]
     fn blank_bits_keep_their_positions() {
         let a: Achievement =
-            serde_json::from_str(&achievement(r#","bits":[{},{"type":"Item","id":5},{}]"#)).unwrap();
+            serde_json::from_str(&achievement(r#","bits":[{},{"type":"Item","id":5},{}]"#))
+                .unwrap();
         assert!(matches!(a.bits[0], AchievementBit::Blank));
         assert!(matches!(a.bits[1], AchievementBit::Item { ref id, .. } if id.0 == 5));
         assert!(matches!(a.bits[2], AchievementBit::Blank));
@@ -214,7 +240,9 @@ mod tests {
             r#","bits":[{"type":"Item","id":5,"text":"Fishing Hole: Any"},{"type":"Skin","id":6}]"#,
         ))
         .unwrap();
-        assert!(matches!(a.bits[0], AchievementBit::Item { ref text, .. } if text.as_deref() == Some("Fishing Hole: Any")));
+        assert!(
+            matches!(a.bits[0], AchievementBit::Item { ref text, .. } if text.as_deref() == Some("Fishing Hole: Any"))
+        );
         assert!(matches!(a.bits[1], AchievementBit::Skin { text: None, .. }));
     }
 
@@ -224,7 +252,13 @@ mod tests {
             "achievements":[{"id":1021},{"id":3167,"flags":["SpecialEvent","PvE"],"level":[1,80]}],
             "tomorrow":[{"id":1019,"required_access":{"product":"PathOfFire","condition":"NoAccess"}}]}"#;
         let c: AchievementCategory = serde_json::from_str(json).unwrap();
-        assert_eq!(c.achievements[1].flags, [CategoryAchievementFlag::SpecialEvent, CategoryAchievementFlag::PvE]);
+        assert_eq!(
+            c.achievements[1].flags,
+            [
+                CategoryAchievementFlag::SpecialEvent,
+                CategoryAchievementFlag::PvE
+            ]
+        );
         assert_eq!(c.achievements[1].level, Some([1, 80]));
         let tomorrow = c.tomorrow.unwrap();
         let access = tomorrow[0].required_access.as_ref().unwrap();

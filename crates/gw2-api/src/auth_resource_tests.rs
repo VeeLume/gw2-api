@@ -23,7 +23,9 @@ pub struct TestChar {
 async fn auth_resources_bypass_the_static_cache() {
     let server = MockServer::start().await;
     Mock::given(path("/v2/testchars/Hero"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": "Hero", "level": 80 })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "id": "Hero", "level": 80 })),
+        )
         .expect(2)
         .mount(&server)
         .await;

@@ -139,9 +139,17 @@ mod tests {
 
     #[test]
     fn missing_scope_is_not_an_invalid_key() {
-        assert!(matches!(err(403, "requires scope wallet"), Gw2ApiError::MissingPermission(s) if s == "wallet"));
-        assert!(matches!(err(403, "Invalid access token"), Gw2ApiError::InvalidToken(_)));
-        assert!(matches!(err(401, "Invalid access token"), Gw2ApiError::InvalidToken(_)));
+        assert!(
+            matches!(err(403, "requires scope wallet"), Gw2ApiError::MissingPermission(s) if s == "wallet")
+        );
+        assert!(matches!(
+            err(403, "Invalid access token"),
+            Gw2ApiError::InvalidToken(_)
+        ));
+        assert!(matches!(
+            err(401, "Invalid access token"),
+            Gw2ApiError::InvalidToken(_)
+        ));
     }
 
     #[test]
@@ -155,8 +163,13 @@ mod tests {
 
     #[test]
     fn from_shared_keeps_typed_variants() {
-        assert!(matches!(Gw2ApiError::from_shared(&err(404, "no such id")), Gw2ApiError::NotFound(s) if s == "no such id"));
+        assert!(
+            matches!(Gw2ApiError::from_shared(&err(404, "no such id")), Gw2ApiError::NotFound(s) if s == "no such id")
+        );
         let json = serde_json::from_str::<u32>("x").unwrap_err();
-        assert!(matches!(Gw2ApiError::from_shared(&Gw2ApiError::Json(json)), Gw2ApiError::Other(_)));
+        assert!(matches!(
+            Gw2ApiError::from_shared(&Gw2ApiError::Json(json)),
+            Gw2ApiError::Other(_)
+        ));
     }
 }

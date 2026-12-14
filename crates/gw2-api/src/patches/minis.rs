@@ -17,9 +17,9 @@
 //!
 //! Source: <https://wiki.guildwars2.com/wiki/API:2/minis>
 
-use crate::resource::Patchable;
 use crate::endpoints::items::ItemId;
 use crate::endpoints::minis::Mini;
+use crate::resource::Patchable;
 
 /// Corrections for minis with broken name and item_id.
 ///
@@ -28,39 +28,39 @@ use crate::endpoints::minis::Mini;
 ///
 /// Last verified: 2026-03-02 (33 affected minis, unchanged since September 2021).
 const NAME_AND_ITEM_PATCHES: &[(u32, &str, u32)] = &[
-    (599,  "Mini Spooky Skimmer",               85467),
-    (602,  "Mini Kormeerkat",                    85517),
-    (605,  "Mini Spooky Raptor",                 85435),
-    (609,  "Mini Spooky Springer",               85458),
-    (610,  "Mini Spooky Griffon",                85461),
-    (611,  "Mini Spooky Jackal",                 85401),
-    (627,  "Mini Cozy Wintersday Raptor",         86693),
-    (629,  "Mini Cozy Wintersday Springer",       86644),
-    (631,  "Mini Cozy Wintersday Skimmer",        86609),
-    (633,  "Mini Cozy Wintersday Jackal",         86692),
-    (635,  "Mini Cozy Wintersday Griffon",        86581),
-    (648,  "Mini Resplendent Avialan Raptor",     86950),
-    (649,  "Mini Summit Wildhorn Springer",       86939),
-    (652,  "Mini Grand Lion Griffon",             86927),
-    (653,  "Mini Reforged Warhound Jackal",       86956),
-    (654,  "Mini Lucky Lantern Puppy",            86958),
-    (655,  "Mini Umbral Demon Skimmer",           86948),
-    (657,  "Mini Branded Griffon",                87133),
-    (660,  "Mini Branded Raptor",                 87236),
-    (661,  "Mini Branded Springer",               87156),
-    (662,  "Mini Branded Jackal",                 87141),
-    (663,  "Mini Branded Skimmer",                87203),
-    (689,  "Mini Awakened Griffon",               87934),
-    (691,  "Mini Awakened Springer",              87760),
-    (693,  "Mini Awakened Jackal",                87626),
-    (694,  "Mini Awakened Skimmer",               87753),
-    (699,  "Mini Awakened Raptor",                87778),
-    (709,  "Mini Exo-Suit Griffon",               88389),
-    (713,  "Mini Exo-Suit Jackal",                88469),
-    (714,  "Mini Exo-Suit Skimmer",               88437),
-    (715,  "Mini Exo-Suit Raptor",                88402),
-    (717,  "Mini Exo-Suit Springer",              88464),
-    (747,  "Mini Shrine Guardian",                90009),
+    (599, "Mini Spooky Skimmer", 85467),
+    (602, "Mini Kormeerkat", 85517),
+    (605, "Mini Spooky Raptor", 85435),
+    (609, "Mini Spooky Springer", 85458),
+    (610, "Mini Spooky Griffon", 85461),
+    (611, "Mini Spooky Jackal", 85401),
+    (627, "Mini Cozy Wintersday Raptor", 86693),
+    (629, "Mini Cozy Wintersday Springer", 86644),
+    (631, "Mini Cozy Wintersday Skimmer", 86609),
+    (633, "Mini Cozy Wintersday Jackal", 86692),
+    (635, "Mini Cozy Wintersday Griffon", 86581),
+    (648, "Mini Resplendent Avialan Raptor", 86950),
+    (649, "Mini Summit Wildhorn Springer", 86939),
+    (652, "Mini Grand Lion Griffon", 86927),
+    (653, "Mini Reforged Warhound Jackal", 86956),
+    (654, "Mini Lucky Lantern Puppy", 86958),
+    (655, "Mini Umbral Demon Skimmer", 86948),
+    (657, "Mini Branded Griffon", 87133),
+    (660, "Mini Branded Raptor", 87236),
+    (661, "Mini Branded Springer", 87156),
+    (662, "Mini Branded Jackal", 87141),
+    (663, "Mini Branded Skimmer", 87203),
+    (689, "Mini Awakened Griffon", 87934),
+    (691, "Mini Awakened Springer", 87760),
+    (693, "Mini Awakened Jackal", 87626),
+    (694, "Mini Awakened Skimmer", 87753),
+    (699, "Mini Awakened Raptor", 87778),
+    (709, "Mini Exo-Suit Griffon", 88389),
+    (713, "Mini Exo-Suit Jackal", 88469),
+    (714, "Mini Exo-Suit Skimmer", 88437),
+    (715, "Mini Exo-Suit Raptor", 88402),
+    (717, "Mini Exo-Suit Springer", 88464),
+    (747, "Mini Shrine Guardian", 90009),
 ];
 
 impl Patchable for Mini {

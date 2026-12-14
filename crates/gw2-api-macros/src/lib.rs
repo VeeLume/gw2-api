@@ -365,11 +365,18 @@ impl Parse for EndpointStructArgs {
                 "`namespace` and `collection` are mutually exclusive",
             ));
         }
-        let params = path.value().split('/').filter(|s| s.starts_with(':')).count();
+        let params = path
+            .value()
+            .split('/')
+            .filter(|s| s.starts_with(':'))
+            .count();
         if id_type.is_some() && params != parent.len() {
             return Err(syn::Error::new(
                 path.span(),
-                format!("the path has {params} `:param` segments but `parent(..)` lists {} id types", parent.len()),
+                format!(
+                    "the path has {params} `:param` segments but `parent(..)` lists {} id types",
+                    parent.len()
+                ),
             ));
         }
         if !parent.is_empty() && (id_type.is_none() || test_parent.is_none()) {
@@ -932,7 +939,10 @@ fn expand_resource_struct(
     let (state_generics, state_ty) = if auth {
         (quote! {}, quote! { ::gw2_api::client::auth::Authenticated })
     } else {
-        (quote! { S: ::gw2_api::client::auth::AuthState }, quote! { S })
+        (
+            quote! { S: ::gw2_api::client::auth::AuthState },
+            quote! { S },
+        )
     };
     // The client the registry smoke tests call through.
     let (registry_single_client, registry_full_client) = if auth {
@@ -950,7 +960,10 @@ fn expand_resource_struct(
             },
         )
     } else {
-        (quote! { let client = unauth; }, quote! { let client = unauth; })
+        (
+            quote! { let client = unauth; },
+            quote! { let client = unauth; },
+        )
     };
 
     // A nested resource: its `:param` path segments are filled from `Parent`.
@@ -1176,10 +1189,15 @@ fn expand_resource_struct(
         // On the parent's handle, taking the last parent id: `continents().floors(1)`.
         // The parent's handle holds the ids before it (none when it is top-level).
         let Some(parent) = parent_endpoint else {
-            return Err(syn::Error::new(path_str.span(), "a nested resource needs a parent handle in its path"));
+            return Err(syn::Error::new(
+                path_str.span(),
+                "a nested resource needs a parent handle in its path",
+            ));
         };
         let last = parent_types.last().expect("nested");
-        let held: Vec<Ident> = (0..parent_types.len() - 1).map(|i| format_ident!("p{i}")).collect();
+        let held: Vec<Ident> = (0..parent_types.len() - 1)
+            .map(|i| format_ident!("p{i}"))
+            .collect();
         let bind_held = if held.is_empty() {
             quote! {}
         } else {
@@ -1255,7 +1273,11 @@ fn expand_resource_struct(
         )
     };
     let (get_fn, get_many_fn, list_ids_fn) = if nested {
-        (quote! { get_in }, quote! { get_many_in }, quote! { list_ids_in })
+        (
+            quote! { get_in },
+            quote! { get_many_in },
+            quote! { list_ids_in },
+        )
     } else {
         (quote! { get }, quote! { get_many }, quote! { list_ids })
     };
@@ -1745,9 +1767,10 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
         .iter()
         .filter_map(|arg| {
             if let FnArg::Typed(pat_type) = arg
-                && let syn::Pat::Ident(pat_ident) = pat_type.pat.as_ref() {
-                    return Some(&pat_ident.ident);
-                }
+                && let syn::Pat::Ident(pat_ident) = pat_type.pat.as_ref()
+            {
+                return Some(&pat_ident.ident);
+            }
             None
         })
         .collect();
@@ -2058,7 +2081,8 @@ fn expand_tagged_union(mut input: DeriveInput) -> syn::Result<TokenStream2> {
 
     // Tags follow serde: `#[serde(rename = "…")]` on a variant, or
     // `#[serde(rename_all = "snake_case")]` on the enum; otherwise the variant name.
-    let snake_case_tags = serde_str_attr(&input.attrs, "rename_all")?.as_deref() == Some("snake_case");
+    let snake_case_tags =
+        serde_str_attr(&input.attrs, "rename_all")?.as_deref() == Some("snake_case");
 
     let mut arms = Vec::new();
     // What to return when `"type"` is missing.

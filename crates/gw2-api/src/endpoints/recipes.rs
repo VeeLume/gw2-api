@@ -54,9 +54,9 @@ impl Ingredient {
     /// How many are needed, `None` for an unrecognised ingredient type.
     pub fn count(&self) -> Option<u32> {
         match self {
-            Self::Item { count, .. } | Self::Currency { count, .. } | Self::GuildUpgrade { count, .. } => {
-                Some(*count)
-            }
+            Self::Item { count, .. }
+            | Self::Currency { count, .. }
+            | Self::GuildUpgrade { count, .. } => Some(*count),
             Self::Unknown { .. } => None,
         }
     }
@@ -184,8 +184,16 @@ mod tests {
             "ingredients":[{"type":"Item","id":19726,"count":2},{"type":"Currency","id":61,"count":100},{"type":"GuildUpgrade","id":279,"count":1}]}"#;
         let r: Recipe = serde_json::from_str(json).unwrap();
         assert!(matches!(r.ingredients[0], Ingredient::Item { ref id, count: 2 } if id.0 == 19726));
-        assert!(matches!(r.ingredients[1], Ingredient::Currency { ref id, count: 100 } if id.0 == 61));
-        assert!(matches!(r.ingredients[2], Ingredient::GuildUpgrade { id: GuildUpgradeId(279), count: 1 }));
+        assert!(
+            matches!(r.ingredients[1], Ingredient::Currency { ref id, count: 100 } if id.0 == 61)
+        );
+        assert!(matches!(
+            r.ingredients[2],
+            Ingredient::GuildUpgrade {
+                id: GuildUpgradeId(279),
+                count: 1
+            }
+        ));
         assert_eq!(
             serde_json::to_value(&r.ingredients[1]).unwrap(),
             serde_json::json!({"type": "Currency", "id": 61, "count": 100})

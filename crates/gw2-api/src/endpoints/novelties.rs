@@ -40,6 +40,9 @@ mod tests {
     fn unlock_items_come_from_unlock_item() {
         let json = r#"{"id":1,"name":"Embellished Kite","description":"","icon":"i","slot":"HeldItem","unlock_item":[88124]}"#;
         let n: Novelty = serde_json::from_str(json).unwrap();
-        assert_eq!(n.unlock_items.iter().map(|i| i.0).collect::<Vec<_>>(), [88124]);
+        assert_eq!(
+            n.unlock_items.iter().map(|i| i.0).collect::<Vec<_>>(),
+            [88124]
+        );
     }
 }

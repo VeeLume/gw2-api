@@ -14,7 +14,9 @@ use crate::endpoints::colors::ColorId;
 use crate::endpoints::emblem::{EmblemBackgroundId, EmblemForegroundId};
 use crate::endpoints::items::ItemId;
 use crate::endpoints::maps::MapId;
-use crate::endpoints::pvp::{PvpGameId, PvpGameResult, PvpRatingType, PvpScores, PvpSeasonId, PvpTeam, PvpWinLoss};
+use crate::endpoints::pvp::{
+    PvpGameId, PvpGameResult, PvpRatingType, PvpScores, PvpSeasonId, PvpTeam, PvpWinLoss,
+};
 use crate::endpoints::recipes::RecipeId;
 use crate::error::Gw2ApiError;
 
@@ -96,13 +98,28 @@ pub enum GuildUpgradeType {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum GuildUpgradeCost {
-    Item { name: String, count: u32, item_id: ItemId },
+    Item {
+        name: String,
+        count: u32,
+        item_id: ItemId,
+    },
     /// Guild-bound collectibles such as Guild Favor.
-    Collectible { name: String, count: u32, item_id: ItemId },
+    Collectible {
+        name: String,
+        count: u32,
+        item_id: ItemId,
+    },
     /// Guild currencies such as Aetherium; the API gives only the name.
-    Currency { name: String, count: u32 },
-    Coins { count: Coin },
-    Unknown { type_: String },
+    Currency {
+        name: String,
+        count: u32,
+    },
+    Coins {
+        count: Coin,
+    },
+    Unknown {
+        type_: String,
+    },
 }
 
 // ── A guild: /v2/guild/:id and its sub-resources ──────────────────────────────
@@ -188,15 +205,35 @@ pub struct GuildLogEntry {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GuildLogKind {
     Joined {},
-    Invited { invited_by: String },
+    Invited {
+        invited_by: String,
+    },
     /// `declined_by` is missing when the invited account declined.
-    InviteDeclined { declined_by: Option<String> },
-    Kick { kicked_by: String },
+    InviteDeclined {
+        declined_by: Option<String>,
+    },
+    Kick {
+        kicked_by: String,
+    },
     /// `changed_by` is missing on some entries.
-    RankChange { changed_by: Option<String>, old_rank: String, new_rank: String },
-    Treasury { item_id: ItemId, count: u32 },
-    Stash { operation: StashOperation, item_id: ItemId, count: u32, coins: Coin },
-    Motd { motd: String },
+    RankChange {
+        changed_by: Option<String>,
+        old_rank: String,
+        new_rank: String,
+    },
+    Treasury {
+        item_id: ItemId,
+        count: u32,
+    },
+    Stash {
+        operation: StashOperation,
+        item_id: ItemId,
+        count: u32,
+        coins: Coin,
+    },
+    Motd {
+        motd: String,
+    },
     Upgrade {
         action: UpgradeAction,
         upgrade_id: GuildUpgradeId,
@@ -208,9 +245,18 @@ pub enum GuildLogKind {
         recipe_id: Option<RecipeId>,
     },
     /// The wiki swaps the two: `participants` holds the account names.
-    Influence { activity: InfluenceActivity, participants: Vec<String>, total_participants: u32 },
-    Mission { state: MissionState, influence: u32 },
-    Unknown { type_: String },
+    Influence {
+        activity: InfluenceActivity,
+        participants: Vec<String>,
+        total_participants: u32,
+    },
+    Mission {
+        state: MissionState,
+        influence: u32,
+    },
+    Unknown {
+        type_: String,
+    },
 }
 
 #[gw2_enum(lowercase)]
@@ -396,13 +442,21 @@ pub async fn get(&self, id: GuildId) -> Result<GuildInfo, Gw2ApiError> {
 /// Ids of the guilds with exactly this name.
 #[gw2_endpoint(path = "guild/search", test_params(name = "ArenaNet"))]
 pub async fn search(&self, name: &str) -> Result<Vec<GuildId>, Gw2ApiError> {
-    self.0.request("/guild/search").param("name", name).send().await
+    self.0
+        .request("/guild/search")
+        .param("name", name)
+        .send()
+        .await
 }
 
 /// The guild log (the last 100 entries per type), newest first. With `since`, only
 /// entries after that log id.
 #[gw2_endpoint(path = "guild/:id/log", auth, test_params(id = led_guild(&client).await?, since = None))]
-pub async fn log(&self, id: GuildId, since: Option<u32>) -> Result<Vec<GuildLogEntry>, Gw2ApiError> {
+pub async fn log(
+    &self,
+    id: GuildId,
+    since: Option<u32>,
+) -> Result<Vec<GuildLogEntry>, Gw2ApiError> {
     let mut req = self.0.request(format!("/guild/{id}/log"));
     if let Some(since) = since {
         req = req.param("since", since);

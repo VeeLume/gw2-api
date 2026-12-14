@@ -317,7 +317,11 @@ pub struct WvwGuilds;
 #[gw2_endpoint(path = "wvw/guilds/:region", test_params(region = "na"))]
 pub async fn teams(&self, region: &str) -> Result<HashMap<GuildId, WvwTeamId>, Gw2ApiError> {
     // The API sends the team ids as strings.
-    let raw: HashMap<GuildId, String> = self.0.request(format!("/wvw/guilds/{region}")).send().await?;
+    let raw: HashMap<GuildId, String> = self
+        .0
+        .request(format!("/wvw/guilds/{region}"))
+        .send()
+        .await?;
     raw.into_iter()
         .map(|(guild, team)| {
             team.parse()

@@ -78,13 +78,23 @@ struct Fetched {
     missing: Vec<String>,
 }
 
-async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape, id_field: &str) -> Result<Fetched, Gw2ApiError> {
+async fn fetch<S: AuthState>(
+    client: &Gw2Client<S>,
+    path: &str,
+    shape: Shape,
+    id_field: &str,
+) -> Result<Fetched, Gw2ApiError> {
     let as_array = |v: Value| match v {
         Value::Array(items) => Ok(items),
-        other => Err(Gw2ApiError::Other(format!("expected an array, got {other}"))),
+        other => Err(Gw2ApiError::Other(format!(
+            "expected an array, got {other}"
+        ))),
     };
     match shape {
-        Shape::One => Ok(Fetched { items: vec![client.get_raw(path, &[]).await?], missing: vec![] }),
+        Shape::One => Ok(Fetched {
+            items: vec![client.get_raw(path, &[]).await?],
+            missing: vec![],
+        }),
         Shape::Array => Ok(Fetched {
             items: as_array(client.get_raw(path, &[]).await?)?
                 .into_iter()
@@ -107,41 +117,61 @@ async fn fetch<S: AuthState>(client: &Gw2Client<S>, path: &str, shape: Shape, id
                     break;
                 }
             }
-            Ok(Fetched { items, missing: vec![] })
+            Ok(Fetched {
+                items,
+                missing: vec![],
+            })
         }
         Shape::Bulk => {
-            let ids: Vec<String> = as_array(client.get_raw(path, &[]).await?)?.iter().map(id_string).collect();
-            let batches: Vec<Result<Value, Gw2ApiError>> = stream::iter(gw2_api::resource::id_batches(&ids))
-                .map(|chunk| async move { client.get_raw(path, &[("ids", chunk.join(","))]).await })
-                .buffer_unordered(IN_FLIGHT)
-                .collect()
-                .await;
+            let ids: Vec<String> = as_array(client.get_raw(path, &[]).await?)?
+                .iter()
+                .map(id_string)
+                .collect();
+            let batches: Vec<Result<Value, Gw2ApiError>> = stream::iter(
+                gw2_api::resource::id_batches(&ids),
+            )
+            .map(|chunk| async move { client.get_raw(path, &[("ids", chunk.join(","))]).await })
+            .buffer_unordered(IN_FLIGHT)
+            .collect()
+            .await;
 
             let mut items = Vec::with_capacity(ids.len());
             for batch in batches {
                 items.extend(as_array(batch?)?);
             }
-            let returned: BTreeSet<String> = items.iter().filter_map(|v| v.get(id_field).map(id_string)).collect();
+            let returned: BTreeSet<String> = items
+                .iter()
+                .filter_map(|v| v.get(id_field).map(id_string))
+                .collect();
             let missing = ids.into_iter().filter(|i| !returned.contains(i)).collect();
             Ok(Fetched { items, missing })
         }
     }
 }
 
-async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, spec: &CheckSpec) -> Outcome {
+async fn check_with<S: AuthState>(
+    client: &Gw2Client<S>,
+    entry: &EndpointEntry,
+    spec: &CheckSpec,
+) -> Outcome {
     // A nested resource names the concrete paths under its template.
     let paths = match spec.paths {
         Some(paths) => paths(),
         None => vec![entry.path.to_string()],
     };
-    let mut fetched = Fetched { items: Vec::new(), missing: Vec::new() };
+    let mut fetched = Fetched {
+        items: Vec::new(),
+        missing: Vec::new(),
+    };
     for path in paths {
         match fetch(client, &format!("/{path}"), spec.shape, spec.id_field).await {
             Ok(f) => {
                 fetched.items.extend(f.items);
                 fetched.missing.extend(f.missing);
             }
-            Err(Gw2ApiError::MissingPermission(p)) => return Outcome::Skipped(format!("key lacks the `{p}` scope")),
+            Err(Gw2ApiError::MissingPermission(p)) => {
+                return Outcome::Skipped(format!("key lacks the `{p}` scope"));
+            }
             Err(e) => return Outcome::FetchFailed(format!("{path}: {e}")),
         }
     }
@@ -150,7 +180,10 @@ async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, 
     let mut ignored: BTreeMap<String, usize> = BTreeMap::new();
     let items = fetched.items.len();
     for v in fetched.items {
-        let id = v.get(spec.id_field).map(id_string).unwrap_or_else(|| "-".into());
+        let id = v
+            .get(spec.id_field)
+            .map(id_string)
+            .unwrap_or_else(|| "-".into());
         match (spec.parse)(v) {
             Ok(fields) => {
                 // Count each field once per item.
@@ -161,7 +194,12 @@ async fn check_with<S: AuthState>(client: &Gw2Client<S>, entry: &EndpointEntry, 
             Err(e) => failures.push((id, e)),
         }
     }
-    Outcome::Checked { items, failures, ignored, missing: fetched.missing }
+    Outcome::Checked {
+        items,
+        failures,
+        ignored,
+        missing: fetched.missing,
+    }
 }
 
 async fn run_job(clients: &Clients, job: &Job) -> Outcome {
@@ -198,7 +236,12 @@ async fn run_job(clients: &Clients, job: &Job) -> Outcome {
 pub async fn run(clients: &Clients, jobs: Vec<Job>, pb: &ProgressBar) -> Vec<JobResult> {
     let mut results = Vec::with_capacity(jobs.len());
     for job in jobs {
-        pb.set_message(format!("{} [{:?} {}]", job.entry.path, job.schema, job.lang.as_str()));
+        pb.set_message(format!(
+            "{} [{:?} {}]",
+            job.entry.path,
+            job.schema,
+            job.lang.as_str()
+        ));
         let outcome = run_job(clients, &job).await;
         pb.inc(1);
         results.push(JobResult { job, outcome });

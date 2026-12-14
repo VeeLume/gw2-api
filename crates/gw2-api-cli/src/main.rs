@@ -40,7 +40,11 @@ async fn main() -> Result<()> {
             false
         }
 
-        Command::Single { endpoint, all, keep_going } => {
+        Command::Single {
+            endpoint,
+            all,
+            keep_going,
+        } => {
             let entries = runner::select(endpoint.as_deref(), all)?;
             let pb = output::progress(entries.len());
             let outcomes = runner::run_single(&entries, &clients, keep_going, &pb).await;
@@ -48,7 +52,11 @@ async fn main() -> Result<()> {
             output::print_single_results(&outcomes) > 0
         }
 
-        Command::Full { endpoint, all, concurrency } => {
+        Command::Full {
+            endpoint,
+            all,
+            concurrency,
+        } => {
             let entries = runner::select(endpoint.as_deref(), all)?;
             let pb = output::progress(entries.len());
             let outcomes = runner::run_full(&entries, &clients, concurrency, &pb).await;
@@ -56,25 +64,50 @@ async fn main() -> Result<()> {
             output::print_full_results(&outcomes) > 0
         }
 
-        Command::Raw { path, query, latest } => {
-            let path = format!("/{}", path.trim_start_matches('/').trim_start_matches("v2/"));
+        Command::Raw {
+            path,
+            query,
+            latest,
+        } => {
+            let path = format!(
+                "/{}",
+                path.trim_start_matches('/').trim_start_matches("v2/")
+            );
             let mut params: Vec<(&'static str, String)> = Vec::new();
             for q in &query {
-                let (k, v) = q.split_once('=').ok_or_else(|| anyhow::anyhow!("query must be key=value: {q}"))?;
+                let (k, v) = q
+                    .split_once('=')
+                    .ok_or_else(|| anyhow::anyhow!("query must be key=value: {q}"))?;
                 // get_raw takes 'static keys; leak the handful a CLI call has.
                 params.push((Box::leak(k.to_string().into_boxed_str()), v.to_string()));
             }
             let value = match &clients.auth {
-                Some(auth) if latest => auth.with_schema_version("latest").get_raw(&path, &params).await?,
+                Some(auth) if latest => {
+                    auth.with_schema_version("latest")
+                        .get_raw(&path, &params)
+                        .await?
+                }
                 Some(auth) => auth.get_raw(&path, &params).await?,
-                None if latest => clients.unauth.with_schema_version("latest").get_raw(&path, &params).await?,
+                None if latest => {
+                    clients
+                        .unauth
+                        .with_schema_version("latest")
+                        .get_raw(&path, &params)
+                        .await?
+                }
                 None => clients.unauth.get_raw(&path, &params).await?,
             };
             println!("{}", serde_json::to_string_pretty(&value)?);
             false
         }
 
-        Command::Check { endpoint, all, pinned_only, all_langs, verbose } => {
+        Command::Check {
+            endpoint,
+            all,
+            pinned_only,
+            all_langs,
+            verbose,
+        } => {
             let entries = runner::select(endpoint.as_deref(), all)?;
             let manifest = manifest::fetch_manifest(DEFAULT_SCHEMA_VERSION).await?;
             print_newer_schemas(&manifest);
@@ -88,10 +121,18 @@ async fn main() -> Result<()> {
             let mut jobs = Vec::new();
             for &entry in &entries {
                 let localized = routes.get(entry.path).is_some_and(|r| r.lang);
-                let langs: &[Language] = if all_langs && localized { &Language::ALL } else { &[Language::En] };
+                let langs: &[Language] = if all_langs && localized {
+                    &Language::ALL
+                } else {
+                    &[Language::En]
+                };
                 for &schema in schemas {
                     for &lang in langs {
-                        jobs.push(Job { entry, schema, lang });
+                        jobs.push(Job {
+                            entry,
+                            schema,
+                            lang,
+                        });
                     }
                 }
             }

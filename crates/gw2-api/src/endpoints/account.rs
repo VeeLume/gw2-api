@@ -14,9 +14,9 @@ use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
 use crate::endpoints::achievements::AchievementId;
-use crate::endpoints::currencies::CurrencyId;
 use crate::endpoints::characters::CharacterId;
 use crate::endpoints::colors::ColorId;
+use crate::endpoints::currencies::CurrencyId;
 use crate::endpoints::guild::GuildId;
 use crate::endpoints::items::{AttributeType, ItemId};
 use crate::endpoints::itemstats::ItemStatId;

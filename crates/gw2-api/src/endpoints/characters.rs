@@ -373,8 +373,14 @@ fn sub_path(name: &CharacterId, part: &str) -> String {
 /// The first character of the account, for the registry smoke tests.
 #[doc(hidden)]
 pub async fn first_character(client: &Gw2Client<Authenticated>) -> Result<CharacterId, String> {
-    let ids = client.characters().list_ids().await.map_err(|e| e.to_string())?;
-    ids.into_iter().next().ok_or_else(|| "the account has no characters".to_string())
+    let ids = client
+        .characters()
+        .list_ids()
+        .await
+        .map_err(|e| e.to_string())?;
+    ids.into_iter()
+        .next()
+        .ok_or_else(|| "the account has no characters".to_string())
 }
 
 /// Name, race, level, guild, age, deaths and title.
@@ -385,38 +391,71 @@ pub async fn core(&self, name: impl Into<CharacterId>) -> Result<CharacterCore, 
 
 /// Backstory answers chosen at character creation.
 #[gw2_endpoint(path = "characters/:id/backstory", auth, test_params(name = first_character(&client).await?))]
-pub async fn backstory(&self, name: impl Into<CharacterId>) -> Result<CharacterBackstory, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "backstory")).send().await
+pub async fn backstory(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<CharacterBackstory, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "backstory"))
+        .send()
+        .await
 }
 
 /// Crafting disciplines and ratings.
 #[gw2_endpoint(path = "characters/:id/crafting", auth, test_params(name = first_character(&client).await?))]
-pub async fn crafting(&self, name: impl Into<CharacterId>) -> Result<CharacterCrafting, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "crafting")).send().await
+pub async fn crafting(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<CharacterCrafting, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "crafting"))
+        .send()
+        .await
 }
 
 /// Equipped items and the equipment armory.
 #[gw2_endpoint(path = "characters/:id/equipment", auth, test_params(name = first_character(&client).await?))]
-pub async fn equipment(&self, name: impl Into<CharacterId>) -> Result<CharacterEquipment, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "equipment")).send().await
+pub async fn equipment(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<CharacterEquipment, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "equipment"))
+        .send()
+        .await
 }
 
 /// Bags and their contents.
 #[gw2_endpoint(path = "characters/:id/inventory", auth, test_params(name = first_character(&client).await?))]
-pub async fn inventory(&self, name: impl Into<CharacterId>) -> Result<CharacterInventory, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "inventory")).send().await
+pub async fn inventory(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<CharacterInventory, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "inventory"))
+        .send()
+        .await
 }
 
 /// Recipes the character has learned.
 #[gw2_endpoint(path = "characters/:id/recipes", auth, test_params(name = first_character(&client).await?))]
 pub async fn recipes(&self, name: impl Into<CharacterId>) -> Result<CharacterRecipes, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "recipes")).send().await
+    self.0
+        .request(sub_path(&name.into(), "recipes"))
+        .send()
+        .await
 }
 
 /// Hero point spending per training track.
 #[gw2_endpoint(path = "characters/:id/training", auth, test_params(name = first_character(&client).await?))]
-pub async fn training(&self, name: impl Into<CharacterId>) -> Result<CharacterTraining, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "training")).send().await
+pub async fn training(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<CharacterTraining, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "training"))
+        .send()
+        .await
 }
 
 /// Super Adventure Box progress.
@@ -428,13 +467,19 @@ pub async fn sab(&self, name: impl Into<CharacterId>) -> Result<CharacterSab, Gw
 /// Ids of the hero challenges the character has completed.
 #[gw2_endpoint(path = "characters/:id/heropoints", auth, test_params(name = first_character(&client).await?))]
 pub async fn heropoints(&self, name: impl Into<CharacterId>) -> Result<Vec<String>, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "heropoints")).send().await
+    self.0
+        .request(sub_path(&name.into(), "heropoints"))
+        .send()
+        .await
 }
 
 /// Story quests the character has completed.
 #[gw2_endpoint(path = "characters/:id/quests", auth, test_params(name = first_character(&client).await?))]
 pub async fn quests(&self, name: impl Into<CharacterId>) -> Result<Vec<QuestId>, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "quests")).send().await
+    self.0
+        .request(sub_path(&name.into(), "quests"))
+        .send()
+        .await
 }
 
 /// All build tabs.
@@ -455,12 +500,18 @@ pub async fn buildtabs(&self, name: impl Into<CharacterId>) -> Result<Vec<BuildT
     test_params(name = first_character(&client).await?)
 )]
 pub async fn active_buildtab(&self, name: impl Into<CharacterId>) -> Result<BuildTab, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "buildtabs/active")).send().await
+    self.0
+        .request(sub_path(&name.into(), "buildtabs/active"))
+        .send()
+        .await
 }
 
 /// All equipment tabs.
 #[gw2_endpoint(path = "characters/:id/equipmenttabs", auth, test_params(name = first_character(&client).await?))]
-pub async fn equipmenttabs(&self, name: impl Into<CharacterId>) -> Result<Vec<EquipmentTab>, Gw2ApiError> {
+pub async fn equipmenttabs(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<Vec<EquipmentTab>, Gw2ApiError> {
     self.0
         .request(sub_path(&name.into(), "equipmenttabs"))
         .param("tabs", "all")
@@ -475,6 +526,12 @@ pub async fn equipmenttabs(&self, name: impl Into<CharacterId>) -> Result<Vec<Eq
     parent = CharactersEndpoint,
     test_params(name = first_character(&client).await?)
 )]
-pub async fn active_equipmenttab(&self, name: impl Into<CharacterId>) -> Result<EquipmentTab, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "equipmenttabs/active")).send().await
+pub async fn active_equipmenttab(
+    &self,
+    name: impl Into<CharacterId>,
+) -> Result<EquipmentTab, Gw2ApiError> {
+    self.0
+        .request(sub_path(&name.into(), "equipmenttabs/active"))
+        .send()
+        .await
 }

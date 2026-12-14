@@ -276,7 +276,11 @@ pub struct Fact {
 #[serde(tag = "type")]
 pub enum FactKind {
     /// `hit_count` is undocumented and rare.
-    AttributeAdjust { value: Option<i32>, target: Option<FactAttribute>, hit_count: Option<u32> },
+    AttributeAdjust {
+        value: Option<i32>,
+        target: Option<FactAttribute>,
+        hit_count: Option<u32>,
+    },
     Buff {
         /// The boon or condition, e.g. `"Fury"`.
         status: Option<String>,
@@ -288,21 +292,47 @@ pub enum FactKind {
     /// Undocumented; carries only an icon.
     BuffArray {},
     /// Converts a share of one attribute into another (traits).
-    BuffConversion { percent: u32, source: AttributeType, target: AttributeType },
-    ComboField { field_type: ComboFieldType },
+    BuffConversion {
+        percent: u32,
+        source: AttributeType,
+        target: AttributeType,
+    },
+    ComboField {
+        field_type: ComboFieldType,
+    },
     /// `chance` is undocumented and rare.
-    ComboFinisher { percent: u32, finisher_type: ComboFinisherType, chance: Option<u32> },
+    ComboFinisher {
+        percent: u32,
+        finisher_type: ComboFinisherType,
+        chance: Option<u32>,
+    },
     /// `dmg_multiplier` comes as an integer or a decimal.
-    Damage { hit_count: u32, dmg_multiplier: f64 },
-    Distance { distance: u32 },
-    Duration { duration: u32 },
+    Damage {
+        hit_count: u32,
+        dmg_multiplier: f64,
+    },
+    Distance {
+        distance: u32,
+    },
+    Duration {
+        duration: u32,
+    },
     /// Documented; no live occurrences as of 2026-09-27.
-    Heal { hit_count: u32 },
-    HealingAdjust { hit_count: u32 },
+    Heal {
+        hit_count: u32,
+    },
+    HealingAdjust {
+        hit_count: u32,
+    },
     NoData {},
-    Number { value: u32 },
+    Number {
+        value: u32,
+    },
     /// `percent` can be negative and fractional; one skill uses `value` instead.
-    Percent { percent: Option<f64>, value: Option<u32> },
+    Percent {
+        percent: Option<f64>,
+        value: Option<u32>,
+    },
     PrefixedBuff {
         status: Option<String>,
         description: Option<String>,
@@ -310,17 +340,33 @@ pub enum FactKind {
         apply_count: Option<u32>,
         prefix: FactPrefix,
     },
-    Radius { distance: u32 },
-    Range { value: u32 },
+    Radius {
+        distance: u32,
+    },
+    Range {
+        value: u32,
+    },
     /// Seconds; fractional for some skills.
-    Recharge { value: f64 },
-    StunBreak { value: bool },
-    Time { duration: u32 },
-    Unblockable { value: bool },
+    Recharge {
+        value: f64,
+    },
+    StunBreak {
+        value: bool,
+    },
+    Time {
+        duration: u32,
+    },
+    Unblockable {
+        value: bool,
+    },
     /// A fact without a `type` (e.g. "Life Force Cost" on some Necromancer skills).
     #[no_type]
-    Untyped { percent: Option<f64> },
-    Unknown { type_: String },
+    Untyped {
+        percent: Option<f64>,
+    },
+    Unknown {
+        type_: String,
+    },
 }
 
 /// The buff shown in front of a `PrefixedBuff` fact.
@@ -392,7 +438,9 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(facts[0].kind, FactKind::Recharge { value } if value == 0.5));
-        assert!(matches!(facts[1].kind, FactKind::Damage { hit_count: 1, dmg_multiplier } if dmg_multiplier == 1.0));
+        assert!(
+            matches!(facts[1].kind, FactKind::Damage { hit_count: 1, dmg_multiplier } if dmg_multiplier == 1.0)
+        );
         assert_eq!(facts[2].requires_trait.as_ref().map(|t| t.0), Some(325));
         assert!(matches!(facts[3].kind, FactKind::Untyped { percent: Some(p) } if p == 21.0));
     }

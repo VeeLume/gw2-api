@@ -106,14 +106,21 @@ impl ResourceCache {
     /// Store one (already patched) resource.
     pub(crate) async fn insert<R: Resource + Clone>(&self, scope: &Arc<str>, id: &str, value: R) {
         if let Some(store) = &self.store {
-            store.insert(Self::key::<R>(scope, id), Arc::new(value)).await;
+            store
+                .insert(Self::key::<R>(scope, id), Arc::new(value))
+                .await;
         }
     }
 
     /// Return the cached value, or run `fetch` to fill it.
     ///
     /// Concurrent misses for the same key share one fetch. Errors are not cached.
-    pub(crate) async fn get_or_fetch<R, F>(&self, scope: &Arc<str>, id: &str, fetch: F) -> Result<R, Gw2ApiError>
+    pub(crate) async fn get_or_fetch<R, F>(
+        &self,
+        scope: &Arc<str>,
+        id: &str,
+        fetch: F,
+    ) -> Result<R, Gw2ApiError>
     where
         R: Resource + Clone,
         F: Future<Output = Result<R, Gw2ApiError>>,
@@ -126,7 +133,9 @@ impl ResourceCache {
                 fetch.await.map(|v| Arc::new(v) as CacheValue)
             })
             .await
-            .map_err(|e| Arc::try_unwrap(e).unwrap_or_else(|shared| Gw2ApiError::from_shared(&shared)))?;
+            .map_err(|e| {
+                Arc::try_unwrap(e).unwrap_or_else(|shared| Gw2ApiError::from_shared(&shared))
+            })?;
         value
             .downcast_ref::<R>()
             .cloned()

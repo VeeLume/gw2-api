@@ -103,11 +103,17 @@ pub struct GemsToCoins {
 /// A trading post transaction (current or historical).
 ///
 /// The lists are paginated; `.get()` fetches every page.
-#[gw2_endpoint(path = "commerce/transactions/current/buys", auth, collection, paged, also(
-    "commerce/transactions/current/sells",
-    "commerce/transactions/history/buys",
-    "commerce/transactions/history/sells",
-))]
+#[gw2_endpoint(
+    path = "commerce/transactions/current/buys",
+    auth,
+    collection,
+    paged,
+    also(
+        "commerce/transactions/current/sells",
+        "commerce/transactions/history/buys",
+        "commerce/transactions/history/sells",
+    )
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Transaction {
     pub id: u64,

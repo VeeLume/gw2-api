@@ -99,7 +99,10 @@ fn fill_template(template: &str, values: &[&dyn fmt::Display]) -> String {
     template
         .split('/')
         .map(|seg| match seg.starts_with(':') {
-            true => values.next().map(ToString::to_string).unwrap_or_else(|| seg.to_string()),
+            true => values
+                .next()
+                .map(ToString::to_string)
+                .unwrap_or_else(|| seg.to_string()),
             false => seg.to_string(),
         })
         .collect::<Vec<_>>()
@@ -250,7 +253,9 @@ mod tests {
         let sizes: Vec<usize> = id_batches(&numbers).iter().map(|b| b.len()).collect();
         assert_eq!(sizes, [200, 200, 50]);
 
-        let long: Vec<String> = (0..116).map(|i| format!("a_fairly_long_file_id_{i:03}")).collect();
+        let long: Vec<String> = (0..116)
+            .map(|i| format!("a_fairly_long_file_id_{i:03}"))
+            .collect();
         let batches = id_batches(&long);
         assert!(batches.len() > 1);
         assert_eq!(batches.iter().map(|b| b.len()).sum::<usize>(), 116);

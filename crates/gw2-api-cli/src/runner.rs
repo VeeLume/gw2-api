@@ -61,7 +61,11 @@ pub fn find_endpoints(path: &str) -> Result<Vec<&'static EndpointEntry>> {
         let mut valid: Vec<&str> = ENDPOINTS.iter().map(|e| e.path).collect();
         valid.sort_unstable();
         valid.dedup();
-        anyhow::bail!("Unknown endpoint {:?}. Valid paths:\n  {}", norm, valid.join("\n  "));
+        anyhow::bail!(
+            "Unknown endpoint {:?}. Valid paths:\n  {}",
+            norm,
+            valid.join("\n  ")
+        );
     }
     Ok(found)
 }

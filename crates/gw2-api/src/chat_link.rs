@@ -172,7 +172,13 @@ impl ChatLink {
                 buf.push(0x01);
                 push_u32_le(&mut buf, *copper);
             }
-            ChatLink::Item { quantity, item_id, skin_id, upgrade1_id, upgrade2_id } => {
+            ChatLink::Item {
+                quantity,
+                item_id,
+                skin_id,
+                upgrade1_id,
+                upgrade2_id,
+            } => {
                 buf.push(0x02);
                 buf.push(*quantity);
                 push_u24_le(&mut buf, item_id.0);
@@ -228,7 +234,10 @@ impl ChatLink {
                 push_u24_le(&mut buf, *outfit_id);
                 buf.push(0x00);
             }
-            ChatLink::WvwObjective { objective_id, map_id } => {
+            ChatLink::WvwObjective {
+                objective_id,
+                map_id,
+            } => {
                 buf.push(0x0C);
                 push_u24_le(&mut buf, *objective_id);
                 buf.push(0x00);
@@ -250,7 +259,10 @@ impl ChatLink {
                         buf.extend_from_slice(pets);
                         buf.extend_from_slice(&[0u8; 12]);
                     }
-                    ProfessionData::Revenant { legends, inactive_skills } => {
+                    ProfessionData::Revenant {
+                        legends,
+                        inactive_skills,
+                    } => {
                         buf.extend_from_slice(legends);
                         for s in inactive_skills {
                             push_u16_le(&mut buf, *s);
@@ -278,21 +290,37 @@ impl ChatLink {
                 buf.push(0x0F);
                 push_u16_le(&mut buf, t.aquabreather_skin.0 as u16);
                 push_u16_le(&mut buf, t.backpack_skin.0 as u16);
-                for d in &t.backpack_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.backpack_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.chest_skin.0 as u16);
-                for d in &t.chest_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.chest_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.boots_skin.0 as u16);
-                for d in &t.boot_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.boot_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.gloves_skin.0 as u16);
-                for d in &t.glove_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.glove_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.helm_skin.0 as u16);
-                for d in &t.helm_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.helm_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.leggings_skin.0 as u16);
-                for d in &t.legging_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.legging_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.shoulders_skin.0 as u16);
-                for d in &t.shoulder_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.shoulder_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.outfit_id);
-                for d in &t.outfit_dyes { push_u16_le(&mut buf, *d); }
+                for d in &t.outfit_dyes {
+                    push_u16_le(&mut buf, *d);
+                }
                 push_u16_le(&mut buf, t.aquatic_weapon_a_skin.0 as u16);
                 push_u16_le(&mut buf, t.aquatic_weapon_b_skin.0 as u16);
                 push_u16_le(&mut buf, t.weapon_set_a_mainhand_skin.0 as u16);
@@ -426,7 +454,10 @@ impl<'a> Reader<'a> {
 
     fn read_u8(&mut self) -> Result<u8, ChatLinkError> {
         if self.pos >= self.data.len() {
-            return Err(ChatLinkError::Truncated { expected: self.pos + 1, got: self.data.len() });
+            return Err(ChatLinkError::Truncated {
+                expected: self.pos + 1,
+                got: self.data.len(),
+            });
         }
         let b = self.data[self.pos];
         self.pos += 1;
@@ -456,7 +487,10 @@ impl<'a> Reader<'a> {
 
     fn read_bytes(&mut self, n: usize) -> Result<Vec<u8>, ChatLinkError> {
         if self.pos + n > self.data.len() {
-            return Err(ChatLinkError::Truncated { expected: self.pos + n, got: self.data.len() });
+            return Err(ChatLinkError::Truncated {
+                expected: self.pos + n,
+                got: self.data.len(),
+            });
         }
         let slice = self.data[self.pos..self.pos + n].to_vec();
         self.pos += n;
@@ -550,7 +584,10 @@ impl FromStr for ChatLink {
                 let _ = r.read_u8();
                 let map_id = r.read_u24_le()?;
                 let _ = r.read_u8();
-                Ok(ChatLink::WvwObjective { objective_id, map_id })
+                Ok(ChatLink::WvwObjective {
+                    objective_id,
+                    map_id,
+                })
             }
             0x0D => parse_build(&mut r),
             0x0E => {
@@ -561,7 +598,10 @@ impl FromStr for ChatLink {
             0x0F => parse_wardrobe_template(&mut r),
             other => {
                 let data = r.read_bytes(r.remaining())?;
-                Ok(ChatLink::Unknown { type_byte: other, data })
+                Ok(ChatLink::Unknown {
+                    type_byte: other,
+                    data,
+                })
             }
         }
     }
@@ -596,7 +636,13 @@ fn parse_item(r: &mut Reader) -> Result<ChatLink, ChatLinkError> {
         None
     };
 
-    Ok(ChatLink::Item { quantity, item_id, skin_id, upgrade1_id, upgrade2_id })
+    Ok(ChatLink::Item {
+        quantity,
+        item_id,
+        skin_id,
+        upgrade1_id,
+        upgrade2_id,
+    })
 }
 
 fn parse_build(r: &mut Reader) -> Result<ChatLink, ChatLinkError> {
@@ -627,7 +673,10 @@ fn parse_build(r: &mut Reader) -> Result<ChatLink, ChatLinkError> {
             for s in &mut inactive_skills {
                 *s = r.read_u16_le()?;
             }
-            ProfessionData::Revenant { legends, inactive_skills }
+            ProfessionData::Revenant {
+                legends,
+                inactive_skills,
+            }
         }
         _ => {
             let mut buf = [0u8; 16];
@@ -639,27 +688,46 @@ fn parse_build(r: &mut Reader) -> Result<ChatLink, ChatLinkError> {
     };
 
     // Variable-length tail (Secrets of the Obscure addition)
-    let weapon_count = if r.remaining() > 0 { r.read_u8()? as usize } else { 0 };
+    let weapon_count = if r.remaining() > 0 {
+        r.read_u8()? as usize
+    } else {
+        0
+    };
     let mut weapons = Vec::with_capacity(weapon_count);
     for _ in 0..weapon_count {
         weapons.push(r.read_u16_le()?);
     }
 
-    let override_count = if r.remaining() > 0 { r.read_u8()? as usize } else { 0 };
+    let override_count = if r.remaining() > 0 {
+        r.read_u8()? as usize
+    } else {
+        0
+    };
     let mut skill_overrides = Vec::with_capacity(override_count);
     for _ in 0..override_count {
         skill_overrides.push(r.read_u32_le()?);
     }
 
-    Ok(ChatLink::Build(BuildLink { profession, specializations, skills, profession_data, weapons, skill_overrides }))
+    Ok(ChatLink::Build(BuildLink {
+        profession,
+        specializations,
+        skills,
+        profession_data,
+        weapons,
+        skill_overrides,
+    }))
 }
 
 fn parse_wardrobe_template(r: &mut Reader) -> Result<ChatLink, ChatLinkError> {
-    let read_skin = |r: &mut Reader| -> Result<SkinId, ChatLinkError> {
-        Ok(SkinId(r.read_u16_le()? as u32))
-    };
+    let read_skin =
+        |r: &mut Reader| -> Result<SkinId, ChatLinkError> { Ok(SkinId(r.read_u16_le()? as u32)) };
     let read_dyes = |r: &mut Reader| -> Result<[u16; 4], ChatLinkError> {
-        Ok([r.read_u16_le()?, r.read_u16_le()?, r.read_u16_le()?, r.read_u16_le()?])
+        Ok([
+            r.read_u16_le()?,
+            r.read_u16_le()?,
+            r.read_u16_le()?,
+            r.read_u16_le()?,
+        ])
     };
 
     Ok(ChatLink::WardrobeTemplate(WardrobeTemplateLink {
@@ -740,7 +808,13 @@ mod tests {
     fn item_copper_sickle() {
         // [&AgH1WQAA] — Copper Harvesting Sickle (Id: 23029)
         let link: ChatLink = "[&AgH1WQAA]".parse().unwrap();
-        assert!(matches!(link, ChatLink::Item { item_id: ItemId(23029), .. }));
+        assert!(matches!(
+            link,
+            ChatLink::Item {
+                item_id: ItemId(23029),
+                ..
+            }
+        ));
         roundtrip("[&AgH1WQAA]");
     }
 
@@ -748,7 +822,11 @@ mod tests {
     fn item_with_skin_only() {
         roundtrip("[&AgGqtgCAfQ4AAA==]");
         let link: ChatLink = "[&AgGqtgCAfQ4AAA==]".parse().unwrap();
-        if let ChatLink::Item { skin_id: Some(SkinId(id)), .. } = link {
+        if let ChatLink::Item {
+            skin_id: Some(SkinId(id)),
+            ..
+        } = link
+        {
             assert_eq!(id, 3709); // Dreamthistle Greatsword Skin wardrobe id
         } else {
             panic!("expected item with skin");
@@ -764,7 +842,12 @@ mod tests {
     fn item_with_both_sigils() {
         roundtrip("[&AgGqtgBg/18AACdgAAA=]");
         let link: ChatLink = "[&AgGqtgBg/18AACdgAAA=]".parse().unwrap();
-        if let ChatLink::Item { upgrade1_id: Some(ItemId(u1)), upgrade2_id: Some(ItemId(u2)), .. } = link {
+        if let ChatLink::Item {
+            upgrade1_id: Some(ItemId(u1)),
+            upgrade2_id: Some(ItemId(u2)),
+            ..
+        } = link
+        {
             assert_eq!(u1, 24575); // Superior Sigil of Bloodlust
             assert_eq!(u2, 24615); // Superior Sigil of Force
         } else {
@@ -795,7 +878,12 @@ mod tests {
         let buf = vec![0x06u8, 0xE7, 0x02, 0x00, 0x00];
         let s = format!("[&{}]", BASE64.encode(&buf));
         let link: ChatLink = s.parse().unwrap();
-        assert_eq!(link, ChatLink::Skill { skill_id: SkillId(743) });
+        assert_eq!(
+            link,
+            ChatLink::Skill {
+                skill_id: SkillId(743)
+            }
+        );
         assert_eq!(link.to_string(), s);
         assert_eq!(link.skill_id().unwrap(), SkillId(743));
     }
@@ -807,7 +895,12 @@ mod tests {
         let s = format!("[&{}]", BASE64.encode(&buf));
         roundtrip(&s);
         let link: ChatLink = s.parse().unwrap();
-        assert_eq!(link, ChatLink::Recipe { recipe_id: RecipeId(1) });
+        assert_eq!(
+            link,
+            ChatLink::Recipe {
+                recipe_id: RecipeId(1)
+            }
+        );
         assert_eq!(link.recipe_id().unwrap(), RecipeId(1));
     }
 
@@ -838,7 +931,13 @@ mod tests {
         let buf = vec![0x0Cu8, 0x06, 0x00, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00];
         let s = format!("[&{}]", BASE64.encode(&buf));
         let link: ChatLink = s.parse().unwrap();
-        assert_eq!(link, ChatLink::WvwObjective { objective_id: 6, map_id: 38 });
+        assert_eq!(
+            link,
+            ChatLink::WvwObjective {
+                objective_id: 6,
+                map_id: 38
+            }
+        );
         roundtrip(&s);
     }
 
@@ -846,7 +945,12 @@ mod tests {
     fn achievement_link() {
         // Bar Brawl Combos (Id: 182)
         let link: ChatLink = "[&DrYAAAA=]".parse().unwrap();
-        assert_eq!(link, ChatLink::Achievement { achievement_id: AchievementId(182) });
+        assert_eq!(
+            link,
+            ChatLink::Achievement {
+                achievement_id: AchievementId(182)
+            }
+        );
         assert_eq!(link.achievement_id().unwrap(), AchievementId(182));
         roundtrip("[&DrYAAAA=]");
     }
@@ -856,14 +960,20 @@ mod tests {
         let buf = vec![0x05u8, 0xAB, 0xCD];
         let s = format!("[&{}]", BASE64.encode(&buf));
         let link: ChatLink = s.parse().unwrap();
-        assert!(matches!(link, ChatLink::Unknown { type_byte: 0x05, .. }));
+        assert!(matches!(
+            link,
+            ChatLink::Unknown {
+                type_byte: 0x05,
+                ..
+            }
+        ));
         assert_eq!(link.to_string(), s);
     }
 
     #[test]
     fn invalid_format_rejected() {
         assert!("[AgEAWgAA]".parse::<ChatLink>().is_err()); // missing &
-        assert!("[&AgEAWgAA".parse::<ChatLink>().is_err());  // missing ]
-        assert!("[&]".parse::<ChatLink>().is_err());         // empty base64
+        assert!("[&AgEAWgAA".parse::<ChatLink>().is_err()); // missing ]
+        assert!("[&]".parse::<ChatLink>().is_err()); // empty base64
     }
 }

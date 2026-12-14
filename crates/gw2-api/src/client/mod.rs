@@ -144,7 +144,10 @@ impl Gw2Client<Unauthenticated> {
     ///
     /// Returns [`Gw2ApiError::InvalidApiKey`] if the key is empty. The key is not
     /// checked against the API; call `tokeninfo()` for that.
-    pub fn authenticate(&self, key: impl Into<String>) -> Result<Gw2Client<Authenticated>, Gw2ApiError> {
+    pub fn authenticate(
+        &self,
+        key: impl Into<String>,
+    ) -> Result<Gw2Client<Authenticated>, Gw2ApiError> {
         let key = key.into();
         if key.is_empty() {
             return Err(Gw2ApiError::InvalidApiKey);

@@ -65,17 +65,24 @@ async fn sends_bearer_key_language_and_schema() {
 async fn missing_scope_and_invalid_key_are_distinct() {
     let server = MockServer::start().await;
     Mock::given(path("/v2/account/wallet"))
-        .respond_with(ResponseTemplate::new(403).set_body_json(json!({ "text": "requires scope wallet" })))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(json!({ "text": "requires scope wallet" })),
+        )
         .mount(&server)
         .await;
     Mock::given(path("/v2/account"))
-        .respond_with(ResponseTemplate::new(401).set_body_json(json!({ "text": "Invalid access token" })))
+        .respond_with(
+            ResponseTemplate::new(401).set_body_json(json!({ "text": "Invalid access token" })),
+        )
         .mount(&server)
         .await;
 
     let client = authed(&server);
     let err = client.account().wallet().get().await.unwrap_err();
-    assert!(matches!(err, Gw2ApiError::MissingPermission(ref s) if s == "wallet"), "{err:?}");
+    assert!(
+        matches!(err, Gw2ApiError::MissingPermission(ref s) if s == "wallet"),
+        "{err:?}"
+    );
     let err = client.account().get().await.unwrap_err();
     assert!(matches!(err, Gw2ApiError::InvalidToken(_)), "{err:?}");
 }
@@ -133,11 +140,25 @@ async fn get_many_dedups_keeps_order_and_caches() {
 
     let client = client(&server);
     let ids = [2, 1, 2, 999].map(Into::into);
-    let got: Vec<u32> = client.currencies().get_many(ids.clone()).await.unwrap().iter().map(|c| c.id.0).collect();
+    let got: Vec<u32> = client
+        .currencies()
+        .get_many(ids.clone())
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.id.0)
+        .collect();
     assert_eq!(got, [2, 1, 2]);
 
     // Served from cache: no further requests.
-    let again: Vec<u32> = client.currencies().get_many([2, 1].map(Into::into)).await.unwrap().iter().map(|c| c.id.0).collect();
+    let again: Vec<u32> = client
+        .currencies()
+        .get_many([2, 1].map(Into::into))
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.id.0)
+        .collect();
     assert_eq!(again, [2, 1]);
     assert_eq!(client.currencies().get(1).await.unwrap().name, "c1");
     assert_eq!(request_count(&server).await, 1);
@@ -155,7 +176,10 @@ async fn not_found_is_typed_and_not_cached() {
     let client = client(&server);
     for _ in 0..2 {
         let err = client.currencies().get(404).await.unwrap_err();
-        assert!(matches!(err, Gw2ApiError::NotFound(ref s) if s == "no such id"), "{err:?}");
+        assert!(
+            matches!(err, Gw2ApiError::NotFound(ref s) if s == "no such id"),
+            "{err:?}"
+        );
     }
 }
 
@@ -175,9 +199,15 @@ async fn retries_429_and_penalizes_the_shared_limiter() {
         .await;
 
     let limiter = Arc::new(RateLimiter::new(300, 5));
-    let client = builder(&server).rate_limiter(limiter.clone()).max_retries(1).build();
+    let client = builder(&server)
+        .rate_limiter(limiter.clone())
+        .max_retries(1)
+        .build();
     assert_eq!(client.currencies().get(1).await.unwrap().name, "c1");
-    assert!(limiter.modelled_remaining() < 10.0, "limiter was not penalized");
+    assert!(
+        limiter.modelled_remaining() < 10.0,
+        "limiter was not penalized"
+    );
 }
 
 #[tokio::test]
@@ -191,7 +221,10 @@ async fn internal_server_error_is_not_retried() {
 
     let client = builder(&server).max_retries(3).build();
     let err = client.currencies().get(1).await.unwrap_err();
-    assert!(matches!(err, Gw2ApiError::ServerError { status: 500, .. }), "{err:?}");
+    assert!(
+        matches!(err, Gw2ApiError::ServerError { status: 500, .. }),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
@@ -204,12 +237,19 @@ async fn pagination_stops_at_the_400_past_the_end() {
         .await;
     Mock::given(path("/v2/currencies"))
         .and(query_param("page", "1"))
-        .respond_with(ResponseTemplate::new(400).set_body_json(json!({ "text": "page out of range" })))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(json!({ "text": "page out of range" })),
+        )
         .mount(&server)
         .await;
 
     let client = client(&server);
-    let all: Vec<_> = client.currencies().pages(PageOptions::default().page_size(2)).try_collect().await.unwrap();
+    let all: Vec<_> = client
+        .currencies()
+        .pages(PageOptions::default().page_size(2))
+        .try_collect()
+        .await
+        .unwrap();
     assert_eq!(all.len(), 2);
 
     // A 400 on the first page is a real error.
@@ -231,8 +271,14 @@ fn authenticate_shares_limiter_and_cache() {
     let account = public.authenticate("key").unwrap();
     assert!(Arc::ptr_eq(public.rate_limiter(), account.rate_limiter()));
     assert!(Arc::ptr_eq(public.cache(), account.cache()));
-    assert!(Arc::ptr_eq(public.cache(), account.unauthenticated().cache()));
-    assert!(matches!(public.authenticate(""), Err(Gw2ApiError::InvalidApiKey)));
+    assert!(Arc::ptr_eq(
+        public.cache(),
+        account.unauthenticated().cache()
+    ));
+    assert!(matches!(
+        public.authenticate(""),
+        Err(Gw2ApiError::InvalidApiKey)
+    ));
 
     // By default every client shares the process-wide limiter and cache.
     let a = Gw2Client::new();
@@ -265,7 +311,14 @@ async fn transaction_lists_fetch_every_page() {
         .mount(&server)
         .await;
 
-    let all = authed(&server).commerce().transactions().history().sells().get().await.unwrap();
+    let all = authed(&server)
+        .commerce()
+        .transactions()
+        .history()
+        .sells()
+        .get()
+        .await
+        .unwrap();
     assert_eq!(all.len(), 203);
     assert_eq!(all.last().unwrap().id, 202);
 }
@@ -281,11 +334,20 @@ async fn transaction_paging_stops_at_the_400_past_the_end() {
         .await;
     Mock::given(path(path_))
         .and(query_param("page", "1"))
-        .respond_with(ResponseTemplate::new(400).set_body_json(json!({ "text": "page out of range" })))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(json!({ "text": "page out of range" })),
+        )
         .mount(&server)
         .await;
 
-    let all = authed(&server).commerce().transactions().current().buys().get().await.unwrap();
+    let all = authed(&server)
+        .commerce()
+        .transactions()
+        .current()
+        .buys()
+        .get()
+        .await
+        .unwrap();
     assert_eq!(all.len(), 200);
 }
 
@@ -293,11 +355,17 @@ async fn transaction_paging_stops_at_the_400_past_the_end() {
 async fn exchange_results_name_what_they_count() {
     let server = MockServer::start().await;
     Mock::given(path("/v2/commerce/exchange/gems"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "coins_per_gem": 2569, "quantity": 256997 })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "coins_per_gem": 2569, "quantity": 256997 })),
+        )
         .mount(&server)
         .await;
     Mock::given(path("/v2/commerce/exchange/coins"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "coins_per_gem": 3831, "quantity": 261 })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "coins_per_gem": 3831, "quantity": 261 })),
+        )
         .mount(&server)
         .await;
 
@@ -321,7 +389,8 @@ async fn id_list_collections_return_typed_ids() {
         .await;
 
     let client = authed(&server);
-    let dyes: Vec<gw2_api::endpoints::colors::ColorId> = client.account().dyes().get().await.unwrap();
+    let dyes: Vec<gw2_api::endpoints::colors::ColorId> =
+        client.account().dyes().get().await.unwrap();
     assert_eq!(dyes.iter().map(|d| d.0).collect::<Vec<_>>(), [3, 4, 6]);
     let mounts = client.account().mounts().types().get().await.unwrap();
     assert_eq!(mounts[1].0, "griffon");
@@ -355,11 +424,13 @@ fn sector(id: u32, name: &str) -> serde_json::Value {
 async fn nested_resources_resolve_their_path_and_cache_per_parent() {
     let server = MockServer::start().await;
     for (map, name) in [(15, "Queensdale"), (17, "Harathi")] {
-        Mock::given(path(format!("/v2/continents/1/floors/1/regions/4/maps/{map}/sectors/47")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(sector(47, name)))
-            .expect(1)
-            .mount(&server)
-            .await;
+        Mock::given(path(format!(
+            "/v2/continents/1/floors/1/regions/4/maps/{map}/sectors/47"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sector(47, name)))
+        .expect(1)
+        .mount(&server)
+        .await;
     }
 
     // Continent 1, floor 1, region 4, map 15 or 17: the same sector id under two
@@ -387,7 +458,12 @@ async fn nested_maps_key_their_children_by_id() {
         .mount(&server)
         .await;
 
-    let floors = client(&server).continents().floors(1).get_many([(-27).into()]).await.unwrap();
+    let floors = client(&server)
+        .continents()
+        .floors(1)
+        .get_many([(-27).into()])
+        .await
+        .unwrap();
     assert_eq!(floors[0].id.0, -27);
     assert!(floors[0].clamped_view.is_none());
     assert_eq!(floors[0].regions[&4.into()].name, "Kryta");

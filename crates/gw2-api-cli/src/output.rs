@@ -98,12 +98,28 @@ pub fn print_diff(diff: &CoverageDiff) {
     let mut impl_rows: Vec<(DiffRow, Color)> = Vec::new();
     for p in &diff.covered {
         for (call, type_name) in registry_entries(p) {
-            impl_rows.push((DiffRow { path: p.clone(), call, type_name, status: "covered" }, Color::FG_GREEN));
+            impl_rows.push((
+                DiffRow {
+                    path: p.clone(),
+                    call,
+                    type_name,
+                    status: "covered",
+                },
+                Color::FG_GREEN,
+            ));
         }
     }
     for p in &diff.extra {
         for (call, type_name) in registry_entries(p) {
-            impl_rows.push((DiffRow { path: p.clone(), call, type_name, status: "extra" }, Color::FG_YELLOW));
+            impl_rows.push((
+                DiffRow {
+                    path: p.clone(),
+                    call,
+                    type_name,
+                    status: "extra",
+                },
+                Color::FG_YELLOW,
+            ));
         }
     }
     impl_rows.sort_by(|(a, _), (b, _)| a.path.cmp(&b.path));
@@ -190,7 +206,9 @@ pub fn print_single_results(outcomes: &[SingleOutcome]) -> usize {
         }
     }
     println!();
-    println!("{GREEN}{pass} passed{RESET}  |  {RED}{fail} failed{RESET}  |  {YELLOW}{skip} skipped{RESET}");
+    println!(
+        "{GREEN}{pass} passed{RESET}  |  {RED}{fail} failed{RESET}  |  {YELLOW}{skip} skipped{RESET}"
+    );
     fail
 }
 
@@ -202,7 +220,10 @@ pub fn print_full_results(outcomes: &[FullOutcome]) -> usize {
 
     for o in outcomes {
         let Some(result) = &o.result else {
-            println!("  {YELLOW}-{RESET}  {}  — skipped: needs an API key", label(o.entry));
+            println!(
+                "  {YELLOW}-{RESET}  {}  — skipped: needs an API key",
+                label(o.entry)
+            );
             skipped += 1;
             continue;
         };
@@ -211,7 +232,11 @@ pub fn print_full_results(outcomes: &[FullOutcome]) -> usize {
         total_err += err_count;
 
         if err_count == 0 {
-            println!("  {GREEN}✓{RESET}  {}  ({} records)", label(o.entry), result.ok_count);
+            println!(
+                "  {GREEN}✓{RESET}  {}  ({} records)",
+                label(o.entry),
+                result.ok_count
+            );
         } else {
             println!(
                 "  {RED}✗{RESET}  {}  ({} ok, {} errors)",
@@ -267,7 +292,12 @@ pub fn print_check_results(results: &[JobResult], verbose: bool) -> usize {
         match &r.outcome {
             Outcome::Skipped(why) => println!("  {YELLOW}-{RESET}  {name}  — skipped: {why}"),
             Outcome::FetchFailed(e) => println!("  {RED}✗{RESET}  {name}  — fetch failed: {e}"),
-            Outcome::Checked { items, failures, ignored, missing } => {
+            Outcome::Checked {
+                items,
+                failures,
+                ignored,
+                missing,
+            } => {
                 if failures.is_empty() {
                     println!("  {GREEN}✓{RESET}  {name}  ({items} items)");
                 } else {
@@ -295,12 +325,20 @@ pub fn print_check_results(results: &[JobResult], verbose: bool) -> usize {
                     }
                 }
                 if !missing.is_empty() {
-                    let ids: Vec<&str> = missing.iter().take(MAX_MISSING).map(String::as_str).collect();
+                    let ids: Vec<&str> = missing
+                        .iter()
+                        .take(MAX_MISSING)
+                        .map(String::as_str)
+                        .collect();
                     println!(
                         "      {YELLOW}listed but not returned: {}{RESET} ({}{})",
                         missing.len(),
                         ids.join(", "),
-                        if missing.len() > MAX_MISSING { ", …" } else { "" }
+                        if missing.len() > MAX_MISSING {
+                            ", …"
+                        } else {
+                            ""
+                        }
                     );
                 }
             }

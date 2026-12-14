@@ -50,7 +50,8 @@ impl<'de> Deserialize<'de> for Skin {
         let mut v = Value::deserialize(d)?;
         let raw_details = v.as_object_mut().and_then(|m| m.remove("details"));
         let mut skin = if crate::ignored::active() {
-            let mut report = |path: serde_ignored::Path| crate::ignored::report(format!("Skin.{path}"));
+            let mut report =
+                |path: serde_ignored::Path| crate::ignored::report(format!("Skin.{path}"));
             Skin::deserialize(serde_ignored::Deserializer::new(v, &mut report))
         } else {
             Skin::deserialize(v)
@@ -191,7 +192,9 @@ mod tests {
     use super::*;
 
     fn skin(skin_type: &str, details: &str) -> String {
-        format!(r#"{{"id":1,"name":"x","type":"{skin_type}","flags":["ShowInWardrobe"],"restrictions":[],"rarity":"Basic","icon":"i"{details}}}"#)
+        format!(
+            r#"{{"id":1,"name":"x","type":"{skin_type}","flags":["ShowInWardrobe"],"restrictions":[],"rarity":"Basic","icon":"i"{details}}}"#
+        )
     }
 
     #[test]
@@ -208,8 +211,14 @@ mod tests {
             other => panic!("expected Armor, got {other:?}"),
         }
 
-        let weapon: Skin = serde_json::from_str(&skin("Weapon", r#","details":{"type":"Longbow","damage_type":"Physical"}"#)).unwrap();
-        assert!(matches!(weapon.details, Some(SkinDetails::Weapon(ref w)) if w.weapon_type == SkinWeaponType::Longbow));
+        let weapon: Skin = serde_json::from_str(&skin(
+            "Weapon",
+            r#","details":{"type":"Longbow","damage_type":"Physical"}"#,
+        ))
+        .unwrap();
+        assert!(
+            matches!(weapon.details, Some(SkinDetails::Weapon(ref w)) if w.weapon_type == SkinWeaponType::Longbow)
+        );
 
         let back: Skin = serde_json::from_str(&skin("Back", "")).unwrap();
         assert!(back.details.is_none());

@@ -261,14 +261,27 @@ pub struct PvpScore {
 pub async fn latest_season<S: crate::client::auth::AuthState>(
     client: &crate::client::Gw2Client<S>,
 ) -> Result<PvpSeasonId, String> {
-    let ids = client.pvp().seasons().list_ids().await.map_err(|e| e.to_string())?;
-    ids.into_iter().last().ok_or_else(|| "no PvP seasons".to_string())
+    let ids = client
+        .pvp()
+        .seasons()
+        .list_ids()
+        .await
+        .map_err(|e| e.to_string())?;
+    ids.into_iter()
+        .last()
+        .ok_or_else(|| "no PvP seasons".to_string())
 }
 
 /// The leaderboard names of a season (e.g. `["ladder"]`).
 #[gw2_endpoint(path = "pvp/seasons/:id/leaderboards", test_params(season = latest_season(&client).await?))]
-pub async fn leaderboards(&self, season: impl Into<PvpSeasonId>) -> Result<Vec<String>, Gw2ApiError> {
-    self.0.request(format!("/pvp/seasons/{}/leaderboards", season.into())).send().await
+pub async fn leaderboards(
+    &self,
+    season: impl Into<PvpSeasonId>,
+) -> Result<Vec<String>, Gw2ApiError> {
+    self.0
+        .request(format!("/pvp/seasons/{}/leaderboards", season.into()))
+        .send()
+        .await
 }
 
 /// All rows of a leaderboard of a season in a region (`board`: e.g. `"ladder"`;
@@ -284,7 +297,10 @@ pub async fn leaderboard(
     board: &str,
     region: &str,
 ) -> Result<Vec<PvpLeaderboardEntry>, Gw2ApiError> {
-    let path = format!("/pvp/seasons/{}/leaderboards/{board}/{region}", season.into());
+    let path = format!(
+        "/pvp/seasons/{}/leaderboards/{board}/{region}",
+        season.into()
+    );
     self.0.fetch_all_pages(&path).await
 }
 

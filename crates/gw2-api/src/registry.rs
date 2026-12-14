@@ -151,7 +151,10 @@ mod tests {
         });
         let mut ignored = parse_value::<Skin>(v).unwrap();
         ignored.sort();
-        assert_eq!(ignored, ["dye_slots[].material", "dye_slots[].material", "extra"]);
+        assert_eq!(
+            ignored,
+            ["dye_slots[].material", "dye_slots[].material", "extra"]
+        );
         assert!(parse_value::<Skin>(serde_json::json!({ "id": "x" })).is_err());
     }
 
@@ -174,6 +177,9 @@ mod tests {
         });
         let mut ignored = parse_value::<crate::endpoints::items::Item>(v).unwrap();
         ignored.sort();
-        assert_eq!(ignored, ["Item.new_top_level", "ItemDetails::Back.new_detail"]);
+        assert_eq!(
+            ignored,
+            ["Item.new_top_level", "ItemDetails::Back.new_detail"]
+        );
     }
 }

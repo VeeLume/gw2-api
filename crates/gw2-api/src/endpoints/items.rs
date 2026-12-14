@@ -63,7 +63,8 @@ impl<'de> Deserialize<'de> for Item {
         let mut v = Value::deserialize(d)?;
         let raw_details = v.as_object_mut().and_then(|m| m.remove("details"));
         let mut item = if crate::ignored::active() {
-            let mut report = |path: serde_ignored::Path| crate::ignored::report(format!("Item.{path}"));
+            let mut report =
+                |path: serde_ignored::Path| crate::ignored::report(format!("Item.{path}"));
             Item::deserialize(serde_ignored::Deserializer::new(v, &mut report))
         } else {
             Item::deserialize(v)
@@ -206,7 +207,9 @@ fn item_id_or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Ite
     match Option::<Value>::deserialize(d)? {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
-        Some(v) => ItemId::deserialize(v).map(Some).map_err(serde::de::Error::custom),
+        Some(v) => ItemId::deserialize(v)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
     }
 }
 
@@ -261,7 +264,9 @@ impl ItemDetails {
             ItemType::MiniPet => Self::MiniPet(from_value("ItemDetails::MiniPet", v)?),
             ItemType::Tool => Self::Tool(from_value("ItemDetails::Tool", v)?),
             ItemType::Trinket => Self::Trinket(from_value("ItemDetails::Trinket", v)?),
-            ItemType::UpgradeComponent => Self::UpgradeComponent(from_value("ItemDetails::UpgradeComponent", v)?),
+            ItemType::UpgradeComponent => {
+                Self::UpgradeComponent(from_value("ItemDetails::UpgradeComponent", v)?)
+            }
             ItemType::Weapon => Self::Weapon(from_value("ItemDetails::Weapon", v)?),
             _ => serde_json::from_value(v)?,
         })
@@ -290,9 +295,11 @@ impl<'de> Deserialize<'de> for ItemDetails {
             "Axe" | "Dagger" | "Focus" | "Greatsword" | "Hammer" | "Harpoon" | "LargeBundle"
             | "LongBow" | "Mace" | "Pistol" | "Rifle" | "Scepter" | "Shield" | "ShortBow"
             | "SmallBundle" | "Speargun" | "Staff" | "Sword" | "Torch" | "Toy" | "ToyTwoHanded"
-            | "Trident" | "Warhorn" => crate::ignored::from_value::<WeaponDetails>("ItemDetails::Weapon", v)
-                .map(ItemDetails::Weapon)
-                .map_err(serde::de::Error::custom),
+            | "Trident" | "Warhorn" => {
+                crate::ignored::from_value::<WeaponDetails>("ItemDetails::Weapon", v)
+                    .map(ItemDetails::Weapon)
+                    .map_err(serde::de::Error::custom)
+            }
             // Consumable sub-types
             "AppearanceChange" | "Booze" | "ContractNpc" | "Currency" | "Food" | "Generic"
             | "Halloween" | "Megaphone" | "MountRandomUnlock" | "RandomUnlock"
@@ -305,7 +312,10 @@ impl<'de> Deserialize<'de> for ItemDetails {
             "Immediate" => {
                 // ConsumableDetails has many optional fields; ContainerDetails has only "type".
                 // Try Container first (stricter), then Consumable.
-                if let Ok(x) = crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v.clone()) {
+                if let Ok(x) = crate::ignored::from_value::<ContainerDetails>(
+                    "ItemDetails::Container",
+                    v.clone(),
+                ) {
                     Ok(ItemDetails::Container(x))
                 } else {
                     crate::ignored::from_value::<ConsumableDetails>("ItemDetails::Consumable", v)
@@ -314,9 +324,11 @@ impl<'de> Deserialize<'de> for ItemDetails {
                 }
             }
             // Container sub-types (excluding "Immediate" handled above)
-            "GiftBox" | "OpenUI" => crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v)
-                .map(ItemDetails::Container)
-                .map_err(serde::de::Error::custom),
+            "GiftBox" | "OpenUI" => {
+                crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v)
+                    .map(ItemDetails::Container)
+                    .map_err(serde::de::Error::custom)
+            }
             // Gathering sub-types
             "Bait" | "Fishing" | "Foraging" | "Logging" | "Lure" | "Mining" => {
                 crate::ignored::from_value::<GatheringDetails>("ItemDetails::Gathering", v)
@@ -330,13 +342,18 @@ impl<'de> Deserialize<'de> for ItemDetails {
                     .map_err(serde::de::Error::custom)
             }
             // Trinket sub-types
-            "Accessory" | "Amulet" | "Ring" => crate::ignored::from_value::<TrinketDetails>("ItemDetails::Trinket", v)
-                .map(ItemDetails::Trinket)
-                .map_err(serde::de::Error::custom),
+            "Accessory" | "Amulet" | "Ring" => {
+                crate::ignored::from_value::<TrinketDetails>("ItemDetails::Trinket", v)
+                    .map(ItemDetails::Trinket)
+                    .map_err(serde::de::Error::custom)
+            }
             // Upgrade component sub-types (excluding "Default" handled below)
-            "Gem" | "Rune" | "Sigil" => crate::ignored::from_value::<UpgradeComponentDetails>("ItemDetails::UpgradeComponent", v)
-                .map(ItemDetails::UpgradeComponent)
-                .map_err(serde::de::Error::custom),
+            "Gem" | "Rune" | "Sigil" => crate::ignored::from_value::<UpgradeComponentDetails>(
+                "ItemDetails::UpgradeComponent",
+                v,
+            )
+            .map(ItemDetails::UpgradeComponent)
+            .map_err(serde::de::Error::custom),
             // Tool (always "Salvage")
             "Salvage" => crate::ignored::from_value::<ToolDetails>("ItemDetails::Tool", v)
                 .map(ItemDetails::Tool)
@@ -345,9 +362,14 @@ impl<'de> Deserialize<'de> for ItemDetails {
             // Distinguish by required fields: UpgradeComponent requires "suffix" + "infix_upgrade";
             // Gizmo has optional vendor_ids; Container has only "type".
             "Default" => {
-                if let Ok(x) = crate::ignored::from_value::<UpgradeComponentDetails>("ItemDetails::UpgradeComponent", v.clone()) {
+                if let Ok(x) = crate::ignored::from_value::<UpgradeComponentDetails>(
+                    "ItemDetails::UpgradeComponent",
+                    v.clone(),
+                ) {
                     Ok(ItemDetails::UpgradeComponent(x))
-                } else if let Ok(x) = crate::ignored::from_value::<GizmoDetails>("ItemDetails::Gizmo", v.clone()) {
+                } else if let Ok(x) =
+                    crate::ignored::from_value::<GizmoDetails>("ItemDetails::Gizmo", v.clone())
+                {
                     Ok(ItemDetails::Gizmo(x))
                 } else {
                     crate::ignored::from_value::<ContainerDetails>("ItemDetails::Container", v)
@@ -914,7 +936,10 @@ mod tests {
 
     #[test]
     fn immediate_consumable_is_not_a_container() {
-        let json = item_json("Consumable", r#"{"type":"Immediate","description":"Grants a buff","duration_ms":1000}"#);
+        let json = item_json(
+            "Consumable",
+            r#"{"type":"Immediate","description":"Grants a buff","duration_ms":1000}"#,
+        );
         let item: Item = serde_json::from_str(&json).unwrap();
         match item.details {
             Some(ItemDetails::Consumable(c)) => assert_eq!(c.duration_ms, Some(1000)),
@@ -924,16 +949,30 @@ mod tests {
 
     #[test]
     fn default_container_is_not_a_gizmo() {
-        let item: Item = serde_json::from_str(&item_json("Container", r#"{"type":"Default"}"#)).unwrap();
-        assert!(matches!(item.details, Some(ItemDetails::Container(_))), "{:?}", item.details);
+        let item: Item =
+            serde_json::from_str(&item_json("Container", r#"{"type":"Default"}"#)).unwrap();
+        assert!(
+            matches!(item.details, Some(ItemDetails::Container(_))),
+            "{:?}",
+            item.details
+        );
 
-        let item: Item = serde_json::from_str(&item_json("Gizmo", r#"{"type":"Default","vendor_ids":[1]}"#)).unwrap();
-        assert!(matches!(item.details, Some(ItemDetails::Gizmo(_))), "{:?}", item.details);
+        let item: Item = serde_json::from_str(&item_json(
+            "Gizmo",
+            r#"{"type":"Default","vendor_ids":[1]}"#,
+        ))
+        .unwrap();
+        assert!(
+            matches!(item.details, Some(ItemDetails::Gizmo(_))),
+            "{:?}",
+            item.details
+        );
     }
 
     #[test]
     fn item_round_trips_through_serialize() {
-        let item: Item = serde_json::from_str(&item_json("Container", r#"{"type":"Default"}"#)).unwrap();
+        let item: Item =
+            serde_json::from_str(&item_json("Container", r#"{"type":"Default"}"#)).unwrap();
         let back: Item = serde_json::from_value(serde_json::to_value(&item).unwrap()).unwrap();
         assert_eq!(back.id, item.id);
         assert!(matches!(back.details, Some(ItemDetails::Container(_))));
@@ -943,7 +982,9 @@ mod tests {
     fn secondary_suffix_is_an_item_id_or_empty() {
         let two_sigils = r#"{"type":"LongBow","damage_type":"Physical","min_power":920,"max_power":1080,"defense":0,"infusion_slots":[],"attribute_adjustment":682.88,"suffix_item_id":24615,"secondary_suffix_item_id":24599}"#;
         match serde_json::from_str::<ItemDetails>(two_sigils).unwrap() {
-            ItemDetails::Weapon(w) => assert_eq!(w.secondary_suffix_item_id.map(|i| i.0), Some(24599)),
+            ItemDetails::Weapon(w) => {
+                assert_eq!(w.secondary_suffix_item_id.map(|i| i.0), Some(24599))
+            }
             other => panic!("expected Weapon, got {other:?}"),
         }
         let empty = r#"{"type":"Ring","infusion_slots":[],"attribute_adjustment":0.0,"secondary_suffix_item_id":""}"#;
