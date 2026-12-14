@@ -32,6 +32,8 @@ Cargo workspace with three crates:
   - `list [--diff]` — list registered endpoints; diff against live `/v2.json` (coverage, auth mismatches, newer schemas)
   - `single [--endpoint PATH|--all] [--keep-going]` — one call per endpoint; auth endpoints without a key are *skipped*, not passed
   - `full [--endpoint PATH|--all] [--concurrency N]` — full data fetch through the typed client
+  - `wallet`, `materials [--all]` — the account's wallet with currency names and its material storage by category with item names (needs a key)
+  - `raw PATH [-q k=v] [--latest]` — raw JSON of any path
   - `check [--endpoint PATH|--all] [--pinned-only] [--all-langs] [--verbose]` — parse every raw item at the pinned and `latest` schema; reports parse failures by id, ignored fields (`serde_ignored`), ids listed but not returned. Exit 1 on pinned failures.
 
 ## GW2 API v2

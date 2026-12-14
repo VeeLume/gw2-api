@@ -1,3 +1,4 @@
+mod account;
 mod check;
 mod cli;
 mod manifest;
@@ -62,6 +63,16 @@ async fn main() -> Result<()> {
             let outcomes = runner::run_full(&entries, &clients, concurrency, &pb).await;
             pb.finish_and_clear();
             output::print_full_results(&outcomes) > 0
+        }
+
+        Command::Wallet => {
+            account::print_wallet(require_key(&clients)?).await?;
+            false
+        }
+
+        Command::Materials { all } => {
+            account::print_materials(require_key(&clients)?, all).await?;
+            false
         }
 
         Command::Raw {
@@ -148,6 +159,13 @@ async fn main() -> Result<()> {
         std::process::exit(1);
     }
     Ok(())
+}
+
+fn require_key(clients: &Clients) -> Result<&gw2_api::Gw2Client<gw2_api::Authenticated>> {
+    clients
+        .auth
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("needs an API key (--key or GW2_API_KEY)"))
 }
 
 fn print_newer_schemas(manifest: &manifest::LiveManifest) {

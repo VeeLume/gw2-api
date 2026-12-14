@@ -61,6 +61,17 @@ pub enum Command {
         concurrency: usize,
     },
 
+    /// Print the account's wallet with currency names. Needs a key with `wallet`.
+    Wallet,
+
+    /// Print the account's material storage by category, with item names. Needs a
+    /// key with `inventories`.
+    Materials {
+        /// Also list the materials the account has none of.
+        #[arg(long)]
+        all: bool,
+    },
+
     /// Print the raw JSON of any API path (with the API key if one is set).
     ///
     /// For exploring endpoints that aren't modelled yet, e.g. `raw account/dyes`.
