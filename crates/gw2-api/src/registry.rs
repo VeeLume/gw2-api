@@ -99,6 +99,10 @@ pub struct EndpointEntry {
     pub path: &'static str,
     /// Whether this endpoint requires an API key.
     pub auth: bool,
+    /// A navigation-only handle (`namespace`): no `.get()`, so `auth` only decides
+    /// which client has the accessor. The API answers such a path without a key,
+    /// with the names of its sub-routes.
+    pub namespace: bool,
     /// Human-readable Rust return type, e.g. `"Item"`, `"Vec<WalletEntry>"`, `"CoinsToGems"`.
     pub type_name: &'static str,
     /// Human-readable call signature, e.g. `"get(id)"`, `"get()"`, `"coins(quantity)"`.

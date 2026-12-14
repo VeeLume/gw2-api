@@ -8,6 +8,7 @@ use std::sync::Arc;
 use reqwest::Client;
 
 pub use builder::ClientBuilder;
+pub(crate) use request::{encode_segment, segment};
 
 use crate::cache::ResourceCache;
 use crate::error::Gw2ApiError;
@@ -161,9 +162,7 @@ impl Gw2Client<Unauthenticated> {
 impl Gw2Client<Authenticated> {
     /// A public client with the same settings and shared limiter and cache, but no key.
     pub fn unauthenticated(&self) -> Gw2Client<Unauthenticated> {
-        let mut state = (*self.inner).clone();
-        state.api_key = None;
-        Gw2Client::from_state(state)
+        self.without_key()
     }
 }
 
@@ -173,6 +172,18 @@ impl<S: AuthState> Gw2Client<S> {
             inner: Arc::new(state),
             _auth: PhantomData,
         }
+    }
+
+    /// Whether requests carry an API key.
+    pub(crate) fn has_key(&self) -> bool {
+        self.inner.api_key.is_some()
+    }
+
+    /// The same client without its key, for routes whose public view a key can block.
+    pub(crate) fn without_key(&self) -> Gw2Client<Unauthenticated> {
+        let mut state = (*self.inner).clone();
+        state.api_key = None;
+        Gw2Client::from_state(state)
     }
 
     /// The language responses are requested in.

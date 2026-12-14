@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
+use crate::client::segment;
 use crate::endpoints::guild::{GuildId, GuildUpgradeId};
 use crate::endpoints::maps::MapId;
 use crate::error::Gw2ApiError;
@@ -319,7 +320,7 @@ pub async fn teams(&self, region: &str) -> Result<HashMap<GuildId, WvwTeamId>, G
     // The API sends the team ids as strings.
     let raw: HashMap<GuildId, String> = self
         .0
-        .request(format!("/wvw/guilds/{region}"))
+        .request(format!("/wvw/guilds/{}", segment(region)?))
         .send()
         .await?;
     raw.into_iter()

@@ -9,6 +9,7 @@
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::RequestBuilder as ReqwestBuilder;
 use serde::de::DeserializeOwned;
 use tokio::time::sleep;
@@ -16,6 +17,35 @@ use tracing::warn;
 
 use super::{AuthState, Gw2Client};
 use crate::error::Gw2ApiError;
+
+// ── Path segments ───────────────────────────────────────────────────────────
+
+/// Everything but RFC 3986's unreserved characters (`A–Z a–z 0–9 - . _ ~`).
+const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// Percent-encode a value for use as one path segment, so an id holding `/`, `?`,
+/// `#` or `%` cannot reach another route or add query parameters.
+///
+/// Does not guard against dot segments; use [`segment`] for ids that are strings.
+pub(crate) fn encode_segment(value: impl fmt::Display) -> String {
+    utf8_percent_encode(&value.to_string(), SEGMENT).to_string()
+}
+
+/// [`encode_segment`], refusing the ids no encoding keeps literal: an empty id
+/// would hit the parent route, and URL parsing resolves `.` and `..` (also as
+/// `%2E`) as dot segments. No GW2 id looks like that, so they are
+/// [`NotFound`][Gw2ApiError::NotFound] without a request.
+pub(crate) fn segment(value: impl fmt::Display) -> Result<String, Gw2ApiError> {
+    let raw = value.to_string();
+    if raw.is_empty() || raw.bytes().all(|b| b == b'.') {
+        return Err(Gw2ApiError::NotFound(format!("no such id: {raw:?}")));
+    }
+    Ok(encode_segment(raw))
+}
 
 // ── Internal request builder ────────────────────────────────────────────────
 

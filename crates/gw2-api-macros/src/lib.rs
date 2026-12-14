@@ -779,6 +779,7 @@ fn expand_endpoint_struct(
             static #registry_static: ::gw2_api::registry::EndpointEntry = ::gw2_api::registry::EndpointEntry {
                 path: #extra_path_lit,
                 auth: #auth_bool,
+                namespace: false,
                 type_name: #type_name_str,
                 call: #call_str,
                 check: ::std::option::Option::Some(::gw2_api::registry::CheckSpec {
@@ -892,6 +893,7 @@ fn expand_namespace_struct(
             static #static_name: ::gw2_api::registry::EndpointEntry = ::gw2_api::registry::EndpointEntry {
                 path: #path_str,
                 auth: #auth_bool,
+                namespace: true,
                 type_name: #handle_type_str,
                 call: #call_str,
                 check: ::std::option::Option::None,
@@ -1306,6 +1308,7 @@ fn expand_resource_struct(
         static #registry_static: ::gw2_api::registry::EndpointEntry = ::gw2_api::registry::EndpointEntry {
             path: #path_str,
             auth: #auth,
+            namespace: false,
             type_name: #type_name_str,
             call: #call_str,
             check: ::std::option::Option::Some(::gw2_api::registry::CheckSpec {
@@ -1686,6 +1689,7 @@ fn expand_fixed_endpoint_struct(
         static #registry_static: ::gw2_api::registry::EndpointEntry = ::gw2_api::registry::EndpointEntry {
             path: #path_str,
             auth: #auth_bool,
+            namespace: false,
             type_name: #type_name_str,
             call: #call_str,
             check: ::std::option::Option::Some(#check_spec),
@@ -1960,6 +1964,7 @@ fn expand_endpoint_fn(args: EndpointFnArgs, func: ItemFn) -> syn::Result<TokenSt
         static #registry_static: ::gw2_api::registry::EndpointEntry = ::gw2_api::registry::EndpointEntry {
             path: #path_str,
             auth: #auth_bool,
+            namespace: false,
             type_name: #type_name_str,
             call: #call_sig_str,
             check: ::std::option::Option::None,

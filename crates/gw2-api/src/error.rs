@@ -10,8 +10,8 @@ pub enum Gw2ApiError {
     #[error("Bad request: {0}")]
     BadRequest(String),
 
-    /// HTTP 401, or a 403 that is not about a missing scope: the key is invalid,
-    /// expired or revoked.
+    /// HTTP 401, or a 403 that is neither a missing scope nor
+    /// [`AccessDenied`][Self::AccessDenied]: the key is invalid, expired or revoked.
     #[error("Invalid API key: {0}")]
     InvalidToken(String),
 
@@ -21,6 +21,15 @@ pub enum Gw2ApiError {
     /// scope instead of telling the user to replace a working key.
     #[error("API key is missing the `{0}` permission")]
     MissingPermission(String),
+
+    /// HTTP 403 for a valid key whose account may not see this resource: the guild
+    /// routes answer `"membership required"` for a guild the account is not in, and
+    /// `"access restricted to guild leaders"` on leader-only routes.
+    ///
+    /// Kept apart from [`InvalidToken`][Self::InvalidToken]: the key works, and
+    /// replacing it would not help.
+    #[error("Access denied: {0}")]
+    AccessDenied(String),
 
     /// HTTP 404: The requested resource was not found.
     #[error("Not found: {0}")]
@@ -71,6 +80,7 @@ impl Gw2ApiError {
             401 => Self::InvalidToken(message),
             403 => match message.strip_prefix("requires scope ") {
                 Some(scope) => Self::MissingPermission(scope.trim().to_string()),
+                None if ACCESS_DENIED.contains(&message.as_str()) => Self::AccessDenied(message),
                 None => Self::InvalidToken(message),
             },
             404 => Self::NotFound(message),
@@ -102,6 +112,7 @@ impl Gw2ApiError {
             Self::BadRequest(s) => Self::BadRequest(s.clone()),
             Self::InvalidToken(s) => Self::InvalidToken(s.clone()),
             Self::MissingPermission(s) => Self::MissingPermission(s.clone()),
+            Self::AccessDenied(s) => Self::AccessDenied(s.clone()),
             Self::NotFound(s) => Self::NotFound(s.clone()),
             Self::RateLimited => Self::RateLimited,
             Self::ServerError { status, message } => Self::ServerError {
@@ -119,6 +130,12 @@ impl Gw2ApiError {
         }
     }
 }
+
+/// The 403 messages of a valid key without access to the resource, as the API sends
+/// them (checked live 2026-12-14). Every other 403 without `requires scope` stays
+/// [`Gw2ApiError::InvalidToken`].
+pub(crate) const MEMBERSHIP_REQUIRED: &str = "membership required";
+const ACCESS_DENIED: [&str; 2] = [MEMBERSHIP_REQUIRED, "access restricted to guild leaders"];
 
 /// Parse GW2's `{"text": "..."}` error body format.
 fn parse_gw2_error_body(body: &str) -> Option<String> {
@@ -150,6 +167,16 @@ mod tests {
             err(401, "Invalid access token"),
             Gw2ApiError::InvalidToken(_)
         ));
+    }
+
+    #[test]
+    fn guild_access_is_not_an_invalid_key() {
+        for text in ["membership required", "access restricted to guild leaders"] {
+            assert!(matches!(err(403, text), Gw2ApiError::AccessDenied(s) if s == text));
+            assert!(
+                matches!(Gw2ApiError::from_shared(&err(403, text)), Gw2ApiError::AccessDenied(s) if s == text)
+            );
+        }
     }
 
     #[test]

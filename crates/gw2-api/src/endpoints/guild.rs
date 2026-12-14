@@ -7,8 +7,8 @@ use chrono::{DateTime, Utc};
 use gw2_api_macros::{gw2_endpoint, gw2_enum, gw2_tagged_union};
 use serde::{Deserialize, Serialize};
 
-use crate::client::Gw2Client;
 use crate::client::auth::Authenticated;
+use crate::client::{Gw2Client, segment};
 use crate::coin::Coin;
 use crate::endpoints::colors::ColorId;
 use crate::endpoints::emblem::{EmblemBackgroundId, EmblemForegroundId};
@@ -18,7 +18,7 @@ use crate::endpoints::pvp::{
     PvpGameId, PvpGameResult, PvpRatingType, PvpScores, PvpSeasonId, PvpTeam, PvpWinLoss,
 };
 use crate::endpoints::recipes::RecipeId;
-use crate::error::Gw2ApiError;
+use crate::error::{Gw2ApiError, MEMBERSHIP_REQUIRED};
 
 /// A guild id (a GUID).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -433,10 +433,25 @@ pub async fn led_guild(client: &Gw2Client<Authenticated>) -> Result<GuildId, Str
 #[doc(hidden)]
 pub const SAMPLE_GUILD: &str = "4BBB52AA-D768-4FC6-8EDE-C299F2822F0F";
 
-/// A guild's public details; more with a key of a member.
+/// `/guild/{id}` plus `suffix` (empty, or starting with `/`), with the id encoded.
+fn guild_path(id: &GuildId, suffix: &str) -> Result<String, Gw2ApiError> {
+    Ok(format!("/guild/{}{suffix}", segment(id)?))
+}
+
+/// A guild's public details (id, name, tag, emblem); everything with a key of a
+/// member, who need not be the leader.
+///
+/// With a key of an account outside the guild the API answers 403 `"membership
+/// required"` instead of the public view, so this asks again without the key.
 #[gw2_endpoint(path = "guild/:id", test_params(id = GuildId(SAMPLE_GUILD.to_string())))]
 pub async fn get(&self, id: GuildId) -> Result<GuildInfo, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}")).send().await
+    let path = guild_path(&id, "")?;
+    match self.0.request(path.clone()).send().await {
+        Err(Gw2ApiError::AccessDenied(text)) if text == MEMBERSHIP_REQUIRED && self.0.has_key() => {
+            self.0.without_key().request(path).send().await
+        }
+        result => result,
+    }
 }
 
 /// Ids of the guilds with exactly this name.
@@ -457,7 +472,7 @@ pub async fn log(
     id: GuildId,
     since: Option<u32>,
 ) -> Result<Vec<GuildLogEntry>, Gw2ApiError> {
-    let mut req = self.0.request(format!("/guild/{id}/log"));
+    let mut req = self.0.request(guild_path(&id, "/log")?);
     if let Some(since) = since {
         req = req.param("since", since);
     }
@@ -466,39 +481,39 @@ pub async fn log(
 
 #[gw2_endpoint(path = "guild/:id/members", auth, test_params(id = led_guild(&client).await?))]
 pub async fn members(&self, id: GuildId) -> Result<Vec<GuildMember>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/members")).send().await
+    self.0.request(guild_path(&id, "/members")?).send().await
 }
 
 #[gw2_endpoint(path = "guild/:id/ranks", auth, test_params(id = led_guild(&client).await?))]
 pub async fn ranks(&self, id: GuildId) -> Result<Vec<GuildRank>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/ranks")).send().await
+    self.0.request(guild_path(&id, "/ranks")?).send().await
 }
 
 /// The guild vault sections.
 #[gw2_endpoint(path = "guild/:id/stash", auth, test_params(id = led_guild(&client).await?))]
 pub async fn stash(&self, id: GuildId) -> Result<Vec<GuildStashSection>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/stash")).send().await
+    self.0.request(guild_path(&id, "/stash")?).send().await
 }
 
 /// Decorations and other upgrades in storage.
 #[gw2_endpoint(path = "guild/:id/storage", auth, test_params(id = led_guild(&client).await?))]
 pub async fn storage(&self, id: GuildId) -> Result<Vec<GuildStorageEntry>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/storage")).send().await
+    self.0.request(guild_path(&id, "/storage")?).send().await
 }
 
 #[gw2_endpoint(path = "guild/:id/teams", auth, test_params(id = led_guild(&client).await?))]
 pub async fn teams(&self, id: GuildId) -> Result<Vec<GuildTeam>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/teams")).send().await
+    self.0.request(guild_path(&id, "/teams")?).send().await
 }
 
 #[gw2_endpoint(path = "guild/:id/treasury", auth, test_params(id = led_guild(&client).await?))]
 pub async fn treasury(&self, id: GuildId) -> Result<Vec<GuildTreasuryEntry>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/treasury")).send().await
+    self.0.request(guild_path(&id, "/treasury")?).send().await
 }
 
 /// The upgrades the guild has built. Named apart from `client.guild().upgrades()`,
 /// the upgrade catalogue.
 #[gw2_endpoint(path = "guild/:id/upgrades", auth, parent = GuildEndpoint, test_params(id = led_guild(&client).await?))]
 pub async fn unlocked_upgrades(&self, id: GuildId) -> Result<Vec<GuildUpgradeId>, Gw2ApiError> {
-    self.0.request(format!("/guild/{id}/upgrades")).send().await
+    self.0.request(guild_path(&id, "/upgrades")?).send().await
 }

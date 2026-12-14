@@ -669,6 +669,7 @@ dependencies = [
  "gw2-api-macros",
  "linkme",
  "moka",
+ "percent-encoding",
  "reqwest",
  "rusqlite",
  "serde",

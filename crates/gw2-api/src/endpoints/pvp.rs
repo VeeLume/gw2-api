@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
+use crate::client::segment;
 use crate::common::Profession;
 use crate::endpoints::finishers::FinisherId;
 use crate::endpoints::guild::GuildId;
@@ -279,7 +280,10 @@ pub async fn leaderboards(
     season: impl Into<PvpSeasonId>,
 ) -> Result<Vec<String>, Gw2ApiError> {
     self.0
-        .request(format!("/pvp/seasons/{}/leaderboards", season.into()))
+        .request(format!(
+            "/pvp/seasons/{}/leaderboards",
+            segment(season.into())?
+        ))
         .send()
         .await
 }
@@ -298,8 +302,10 @@ pub async fn leaderboard(
     region: &str,
 ) -> Result<Vec<PvpLeaderboardEntry>, Gw2ApiError> {
     let path = format!(
-        "/pvp/seasons/{}/leaderboards/{board}/{region}",
-        season.into()
+        "/pvp/seasons/{}/leaderboards/{}/{}",
+        segment(season.into())?,
+        segment(board)?,
+        segment(region)?
     );
     self.0.fetch_all_pages(&path).await
 }

@@ -18,8 +18,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::warn;
 
-use crate::client::Gw2Client;
 use crate::client::auth::AuthState;
+use crate::client::{Gw2Client, segment};
 use crate::endpoints::build::Build;
 use crate::error::Gw2ApiError;
 
@@ -181,6 +181,7 @@ impl<S: AuthState> Gw2Client<S> {
         id: R::Id,
     ) -> Result<R, Gw2ApiError> {
         let path = parent.resolve(R::PATH);
+        let url = format!("/{path}/{}", segment(&id)?);
         let fetch = async {
             if let Some(build) = self.store_build::<R>().await {
                 let store = &self.inner.store;
@@ -189,7 +190,7 @@ impl<S: AuthState> Gw2Client<S> {
                 if let Some(value) = stored.first().and_then(|json| parse_stored::<R>(json)) {
                     return Ok(value);
                 }
-                let raw: Value = self.request(format!("/{path}/{id}")).send().await?;
+                let raw: Value = self.request(url.as_str()).send().await?;
                 let mut value = R::deserialize(&raw)?;
                 store
                     .save(
@@ -203,7 +204,7 @@ impl<S: AuthState> Gw2Client<S> {
                 value.patch();
                 return Ok(value);
             }
-            let mut value: R = self.request(format!("/{path}/{id}")).send().await?;
+            let mut value: R = self.request(url.as_str()).send().await?;
             value.patch();
             Ok(value)
         };

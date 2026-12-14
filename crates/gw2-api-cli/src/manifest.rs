@@ -114,6 +114,10 @@ fn matches(registry: &str, manifest: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Routes the manifest marks `auth` that answer without a key too: public data,
+/// more of it with a key (checked live 2026-12-14). The registry has them public.
+const OPTIONAL_AUTH: [&str; 1] = ["guild/:id"];
+
 pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> CoverageDiff {
     let impl_paths: HashSet<&str> = implemented.iter().map(|e| e.path).collect();
     let manifest_paths: HashSet<&str> = manifest
@@ -152,6 +156,7 @@ pub fn compute_diff(manifest: &LiveManifest, implemented: &[&EndpointEntry]) -> 
     let by_path = manifest.by_path();
     let mut auth_mismatch: Vec<(String, bool, bool)> = implemented
         .iter()
+        .filter(|e| !e.namespace && !OPTIONAL_AUTH.contains(&e.path))
         .filter_map(|e| {
             let route = by_path.get(e.path)?;
             (route.auth != e.auth).then(|| (e.path.to_string(), e.auth, route.auth))

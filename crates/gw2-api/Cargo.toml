@@ -21,6 +21,7 @@ async-stream = "0.3"
 base64 = "0.22"
 futures = "0.3"
 moka = { version = "0.12", features = ["future"] }
+percent-encoding = "2"
 serde_ignored = "0.1"
 
 # `store` feature: the persistent static store (src/store). rusqlite must match

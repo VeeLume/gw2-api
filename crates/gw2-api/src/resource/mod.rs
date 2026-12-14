@@ -101,7 +101,7 @@ fn fill_template(template: &str, values: &[&dyn fmt::Display]) -> String {
         .map(|seg| match seg.starts_with(':') {
             true => values
                 .next()
-                .map(ToString::to_string)
+                .map(crate::client::encode_segment)
                 .unwrap_or_else(|| seg.to_string()),
             false => seg.to_string(),
         })

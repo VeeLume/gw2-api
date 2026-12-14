@@ -21,7 +21,8 @@ Cargo workspace with three crates:
   - Cache stores patched, typed values keyed `(TypeId, base|lang|schema, id)` (nested: `resolved/path/id`); `get`, `get_many`, `all` and `pages` fill it; resources marked `auth` or `volatile` bypass it
   - **Persistent static store** (`src/store/`, feature `store`, opt-in per client via `ClientBuilder::store(StaticStore::global())`): the tier behind the cache, memory → SQLite → API. One file per machine (`%LOCALAPPDATA%\Veelume\gw2-api\static.db`) shared by every app; raw API JSON in one generic table keyed `(path, scope, id)`, stored before patching; every row carries its game build, `/v2/build` checked at most hourly (offline: last known build serves); `all()` marks a set complete and serves it from disk after. Schema changes additive only; a newer file makes the store fall back to memory. Store failures never fail a request. rusqlite must match gw2-companion's (0.38): one `libsqlite3-sys` per binary
   - `all()` without `ids=all` (recipes, items): the id list, then `?ids=` batches 16 at a time; the API answers each in 2–9 s regardless of load
-  - Errors: 403 `"requires scope X"` → `MissingPermission(X)`, other 401/403 → `InvalidToken`
+  - Errors: 403 `"requires scope X"` → `MissingPermission(X)`; 403 `"membership required"` / `"access restricted to guild leaders"` → `AccessDenied`; other 401/403 → `InvalidToken`. `guild().get()` with a non-member's key retries without it (public view)
+  - Dynamic path segments go through `client::segment` (percent-encoded; empty, `.` and `..` are `NotFound` without a request)
   - Retry: jittered backoff; 429 (1 s base) separate from 502–504 and network errors (2 s base); 500/501 not retried
   - Patch system for permanent API data bugs (`Patchable` trait, `patches/` modules)
   - Endpoint registry via `linkme` distributed slices (used by the CLI)

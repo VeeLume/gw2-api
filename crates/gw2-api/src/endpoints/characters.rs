@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use gw2_api_macros::{gw2_endpoint, gw2_enum};
 use serde::{Deserialize, Serialize};
 
-use crate::client::Gw2Client;
 use crate::client::auth::Authenticated;
+use crate::client::{Gw2Client, segment};
 use crate::common::{CraftingDiscipline, Profession};
 use crate::endpoints::account::{BankSlot, Binding, SelectedStats};
 use crate::endpoints::backstory::BackstoryAnswerId;
@@ -366,8 +366,8 @@ pub struct SabSong {
 
 // ── Sub-resource methods ──────────────────────────────────────────────────────
 
-fn sub_path(name: &CharacterId, part: &str) -> String {
-    format!("/characters/{}/{}", name.0, part)
+fn sub_path(name: &CharacterId, part: &str) -> Result<String, Gw2ApiError> {
+    Ok(format!("/characters/{}/{part}", segment(&name.0)?))
 }
 
 /// The first character of the account, for the registry smoke tests.
@@ -386,7 +386,7 @@ pub async fn first_character(client: &Gw2Client<Authenticated>) -> Result<Charac
 /// Name, race, level, guild, age, deaths and title.
 #[gw2_endpoint(path = "characters/:id/core", auth, test_params(name = first_character(&client).await?))]
 pub async fn core(&self, name: impl Into<CharacterId>) -> Result<CharacterCore, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "core")).send().await
+    self.0.request(sub_path(&name.into(), "core")?).send().await
 }
 
 /// Backstory answers chosen at character creation.
@@ -396,7 +396,7 @@ pub async fn backstory(
     name: impl Into<CharacterId>,
 ) -> Result<CharacterBackstory, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "backstory"))
+        .request(sub_path(&name.into(), "backstory")?)
         .send()
         .await
 }
@@ -408,7 +408,7 @@ pub async fn crafting(
     name: impl Into<CharacterId>,
 ) -> Result<CharacterCrafting, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "crafting"))
+        .request(sub_path(&name.into(), "crafting")?)
         .send()
         .await
 }
@@ -420,7 +420,7 @@ pub async fn equipment(
     name: impl Into<CharacterId>,
 ) -> Result<CharacterEquipment, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "equipment"))
+        .request(sub_path(&name.into(), "equipment")?)
         .send()
         .await
 }
@@ -432,7 +432,7 @@ pub async fn inventory(
     name: impl Into<CharacterId>,
 ) -> Result<CharacterInventory, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "inventory"))
+        .request(sub_path(&name.into(), "inventory")?)
         .send()
         .await
 }
@@ -441,7 +441,7 @@ pub async fn inventory(
 #[gw2_endpoint(path = "characters/:id/recipes", auth, test_params(name = first_character(&client).await?))]
 pub async fn recipes(&self, name: impl Into<CharacterId>) -> Result<CharacterRecipes, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "recipes"))
+        .request(sub_path(&name.into(), "recipes")?)
         .send()
         .await
 }
@@ -453,7 +453,7 @@ pub async fn training(
     name: impl Into<CharacterId>,
 ) -> Result<CharacterTraining, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "training"))
+        .request(sub_path(&name.into(), "training")?)
         .send()
         .await
 }
@@ -461,14 +461,14 @@ pub async fn training(
 /// Super Adventure Box progress.
 #[gw2_endpoint(path = "characters/:id/sab", auth, test_params(name = first_character(&client).await?))]
 pub async fn sab(&self, name: impl Into<CharacterId>) -> Result<CharacterSab, Gw2ApiError> {
-    self.0.request(sub_path(&name.into(), "sab")).send().await
+    self.0.request(sub_path(&name.into(), "sab")?).send().await
 }
 
 /// Ids of the hero challenges the character has completed.
 #[gw2_endpoint(path = "characters/:id/heropoints", auth, test_params(name = first_character(&client).await?))]
 pub async fn heropoints(&self, name: impl Into<CharacterId>) -> Result<Vec<String>, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "heropoints"))
+        .request(sub_path(&name.into(), "heropoints")?)
         .send()
         .await
 }
@@ -477,7 +477,7 @@ pub async fn heropoints(&self, name: impl Into<CharacterId>) -> Result<Vec<Strin
 #[gw2_endpoint(path = "characters/:id/quests", auth, test_params(name = first_character(&client).await?))]
 pub async fn quests(&self, name: impl Into<CharacterId>) -> Result<Vec<QuestId>, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "quests"))
+        .request(sub_path(&name.into(), "quests")?)
         .send()
         .await
 }
@@ -486,7 +486,7 @@ pub async fn quests(&self, name: impl Into<CharacterId>) -> Result<Vec<QuestId>,
 #[gw2_endpoint(path = "characters/:id/buildtabs", auth, test_params(name = first_character(&client).await?))]
 pub async fn buildtabs(&self, name: impl Into<CharacterId>) -> Result<Vec<BuildTab>, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "buildtabs"))
+        .request(sub_path(&name.into(), "buildtabs")?)
         .param("tabs", "all")
         .send()
         .await
@@ -501,7 +501,7 @@ pub async fn buildtabs(&self, name: impl Into<CharacterId>) -> Result<Vec<BuildT
 )]
 pub async fn active_buildtab(&self, name: impl Into<CharacterId>) -> Result<BuildTab, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "buildtabs/active"))
+        .request(sub_path(&name.into(), "buildtabs/active")?)
         .send()
         .await
 }
@@ -513,7 +513,7 @@ pub async fn equipmenttabs(
     name: impl Into<CharacterId>,
 ) -> Result<Vec<EquipmentTab>, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "equipmenttabs"))
+        .request(sub_path(&name.into(), "equipmenttabs")?)
         .param("tabs", "all")
         .send()
         .await
@@ -531,7 +531,7 @@ pub async fn active_equipmenttab(
     name: impl Into<CharacterId>,
 ) -> Result<EquipmentTab, Gw2ApiError> {
     self.0
-        .request(sub_path(&name.into(), "equipmenttabs/active"))
+        .request(sub_path(&name.into(), "equipmenttabs/active")?)
         .send()
         .await
 }

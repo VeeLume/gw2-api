@@ -468,3 +468,97 @@ async fn nested_maps_key_their_children_by_id() {
     assert!(floors[0].clamped_view.is_none());
     assert_eq!(floors[0].regions[&4.into()].name, "Kryta");
 }
+
+const GUILD: &str = "E5EB03F6-12AE-47CF-B151-6DAC897C9CC0";
+
+fn public_guild() -> serde_json::Value {
+    json!({ "id": GUILD, "name": "Teatime", "tag": "Tea" })
+}
+
+#[tokio::test]
+async fn guild_details_fall_back_to_the_public_view_for_a_non_member() {
+    let server = MockServer::start().await;
+    let route = format!("/v2/guild/{GUILD}");
+    Mock::given(path(route.as_str()))
+        .and(header("authorization", "Bearer test-key"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(json!({ "text": "membership required" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    // Only reached without a key: the keyed mock above matches first otherwise.
+    Mock::given(path(route.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(public_guild()))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let guild = authed(&server)
+        .guild()
+        .get(gw2_api::endpoints::guild::GuildId(GUILD.into()))
+        .await
+        .unwrap();
+    assert_eq!(guild.name, "Teatime");
+    assert!(guild.level.is_none());
+    let sent = server.received_requests().await.unwrap();
+    assert!(sent[1].headers.get("authorization").is_none());
+}
+
+#[tokio::test]
+async fn guild_access_errors_are_not_invalid_keys() {
+    let server = MockServer::start().await;
+    Mock::given(path(format!("/v2/guild/{GUILD}/members").as_str()))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .set_body_json(json!({ "text": "access restricted to guild leaders" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let err = authed(&server)
+        .guild()
+        .members(gw2_api::endpoints::guild::GuildId(GUILD.into()))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, Gw2ApiError::AccessDenied(ref s) if s == "access restricted to guild leaders"),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn path_segments_are_percent_encoded() {
+    let server = MockServer::start().await;
+    // wiremock matches the path as sent, still encoded.
+    Mock::given(path("/v2/characters/A%2FB%20%3Fc%23/core"))
+        .respond_with(
+            ResponseTemplate::new(404).set_body_json(json!({ "text": "no such character" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let name = gw2_api::endpoints::characters::CharacterId("A/B ?c#".into());
+    let err = authed(&server).characters().core(name).await.unwrap_err();
+    assert!(matches!(err, Gw2ApiError::NotFound(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn dot_and_empty_ids_never_reach_the_api() {
+    let server = MockServer::start().await;
+    let client = authed(&server);
+    for id in ["", ".", ".."] {
+        let name = gw2_api::endpoints::characters::CharacterId(id.into());
+        let err = client.characters().core(name).await.unwrap_err();
+        assert!(matches!(err, Gw2ApiError::NotFound(_)), "{id:?}: {err:?}");
+        let err = client
+            .guild()
+            .get(gw2_api::endpoints::guild::GuildId(id.into()))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Gw2ApiError::NotFound(_)), "{id:?}: {err:?}");
+    }
+    assert_eq!(request_count(&server).await, 0);
+}
