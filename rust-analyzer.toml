@@ -1,0 +1,6 @@
+# rust-analyzer builds into target/rust-analyzer instead of target/debug.
+# Otherwise its proc-macro server keeps the gw2-api-macros DLL loaded and
+# `cargo build` / `cargo test` fail on Windows with LNK1104. Costs a second
+# copy of the build output.
+[cargo]
+targetDir = true
